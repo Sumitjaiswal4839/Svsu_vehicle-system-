@@ -12,6 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import { ArrowLeft, KeyRound, Shield, CheckCircle2, Eye, EyeOff } from 'lucide-react-native';
 import FormField from '@/components/FormField';
+import { validatePassword } from '@/lib/validation';
 import PrimaryButton from '@/components/PrimaryButton';
 import { api, ApiError } from '@/lib/api';
 import { theme } from '@/lib/theme';
@@ -38,8 +39,9 @@ export default function ForgotPasswordScreen() {
       Alert.alert('Mismatch', 'Passwords do not match!');
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert('Weak password', 'Password must be at least 6 characters');
+    const pwdValidation = validatePassword(newPassword);
+    if (!pwdValidation.valid) {
+      Alert.alert('Weak password', pwdValidation.message);
       return;
     }
 
@@ -164,15 +166,11 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingTop: 70, paddingBottom: 40 },
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20 },
+  scroll: { flexGrow: 1, padding: 24, paddingTop: 60, paddingBottom: 40 },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 24 },
   backText: { color: theme.textMuted, fontSize: 13, fontWeight: '600' },
   card: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 32,
-    padding: 26,
+    flex: 1,
   },
   headerBlock: { alignItems: 'center', marginBottom: 24, gap: 8 },
   iconBadge: {

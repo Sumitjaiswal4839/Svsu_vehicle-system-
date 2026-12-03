@@ -19,7 +19,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Identification is required' }, { status: 400 });
     }
 
-    const guard = role !== 'ADMIN' ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+    let guard: any = null;
+    let buildingFilter = {};
+
+    if (role !== 'ADMIN') {
+      guard = await prisma.user.findUnique({ where: { id: userId } });
+      
+      if (!guard || !guard.buildingId) {
+        return NextResponse.json(
+          { error: 'Guard is not assigned to any building. Cannot process exit.' }, 
+          { status: 403 }
+        );
+      }
+      buildingFilter = { buildingId: guard.buildingId };
+    }
 
     // Find the latest active entry
     const record: any = await prisma.entryRecord.findFirst({
@@ -30,7 +43,7 @@ export async function POST(request: Request) {
           { profileId: profileId || undefined }
         ],
         exitTime: null,
-        ...(guard?.buildingId ? { buildingId: guard.buildingId } : {}),
+        ...buildingFilter,
       },
       orderBy: {
         entryTime: 'desc',
@@ -46,9 +59,17 @@ export async function POST(request: Request) {
     }
 
     if (record.isTemporary) {
+      // CRITICAL FIX: Delete karne se pehle audit log record karein
+      await logAudit({
+        action: 'VISITOR_EXIT',
+        userId: userId,
+        resource: `Visitor exited and record cleaned up: ${record.id}`,
+        metadata: { role }
+      });
+
       // PERMANENTLY DELETE temporary visitor data on exit
       if (record.visitorId) {
-        await (prisma as any).visitorEntry.delete({ where: { id: record.visitorId } });
+        await (prisma as any).visitorEntry.delete({ where: { id: record.visitorId } }).catch(() => {});
       }
 
       

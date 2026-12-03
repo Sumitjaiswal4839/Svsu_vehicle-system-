@@ -376,17 +376,11 @@ export default function GuardDashboard() {
         </header>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <StatCard icon={data.guardBuildingName ? <User className="w-5 h-5" /> : <Car className="w-5 h-5" />} label={data.guardBuildingName ? "Student Entries" : "Vehicle Entries"} value={data.stats.totalToday} color="blue" />
           <StatCard icon={<Users className="w-5 h-5" />} label="Currently Inside" value={data.stats.insideCount} color="green" />
           <StatCard icon={<Clock className="w-5 h-5" />} label="Overstayed" value={data.stats.overstayedCount} color="orange" trend={data.stats.overstayedCount > 0 ? "Warning" : "Clear"} />
-          <div className="bg-card/80 border border-border rounded-3xl p-6 flex flex-col justify-center gap-2 backdrop-blur-md">
-            <p className="text-neutral-500 text-[10px] font-black uppercase tracking-widest">Global Reports</p>
-            <Link href="/admin/dashboard" className="flex items-center justify-between group hover:text-[color:var(--accent)] transition-colors">
-              <span className="text-sm font-bold">Admin Core View</span>
-              <ShieldCheck className="w-4 h-4 group-hover:scale-110 transition-transform" />
-            </Link>
-          </div>
+
         </div>
 
         {/* Records Display Area */}

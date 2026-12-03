@@ -11,5 +11,7 @@ export const theme = {
   success: '#22c55e',
   text: '#fafafa',
   textMuted: '#71717a',
+  textSecondary: '#a1a1aa',
+  error: '#ef4444',
   purple: '#a855f7',
 };

@@ -2,12 +2,17 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { uploadPhoto, deletePhoto } from '@/lib/supabase';
 import bcrypt from 'bcryptjs';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-import { JWT_SECRET } from '@/lib/jwt';
 import { generateSecureQR } from '@/lib/qr';
 import { logger } from '@/lib/logger';
 import { sanitizeString } from '@/lib/sanitize';
+import { getAuthToken, verifyActiveSession } from '@/lib/auth';
+import { BUILDING_MAP } from '@/lib/building-logic';
+
+function withoutPassword<T extends { password: string }>(record: T): Omit<T, 'password'> {
+  const { password, ...safeRecord } = record;
+  void password;
+  return safeRecord;
+}
 
 export async function POST(request: Request) {
   try {
@@ -37,7 +42,7 @@ export async function POST(request: Request) {
     const cleanVehicleNo = typeof vehicleNo === 'string' ? vehicleNo.trim() : vehicleNo;
 
     // Validation
-    if (!name || !cleanRollNo || !cleanVehicleNo || !rcPhoto || !idCardFront || !idCardBack || !password || !faculty || !profilePhoto || !buildingId) {
+    if (!name || !cleanRollNo || !cleanVehicleNo || !rcPhoto || !idCardFront || !idCardBack || !faculty || !profilePhoto || !buildingId) {
       return NextResponse.json({ error: 'Missing mandatory fields. Ensure all photos are captured and building is selected.' }, { status: 400 });
     }
 
@@ -69,18 +74,41 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    let currentStudentId: string | null = null;
+    if (await getAuthToken(request)) {
+      const session = await verifyActiveSession(request);
+      if (!session.isValid || session.role !== 'student' || !session.userId) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      currentStudentId = session.userId;
+    }
 
-    // Get session securely
-    const cookieStore = await cookies();
-    const token = cookieStore.get('student_token')?.value;
-    let currentStudentId = null;
-    
-    if (token) {
-      try {
-        const { payload } = await jwtVerify(token, JWT_SECRET);
-        currentStudentId = payload.id as string;
-      } catch (e) {}
+    if (!currentStudentId && !password) {
+      return NextResponse.json({ error: 'Password is required for registration.' }, { status: 400 });
+    }
+    const hashedPassword =
+      typeof password === 'string' && password.length > 0
+        ? await bcrypt.hash(password, 10)
+        : undefined;
+
+    const buildingCode = typeof buildingId === 'string' ? buildingId.trim() : '';
+    let building = await prisma.building.findFirst({
+      where: { OR: [{ id: buildingCode }, { code: buildingCode }] },
+    });
+    if (!building) {
+      const knownBuilding = BUILDING_MAP.find(
+        (item) => item.code.toLowerCase() === buildingCode.toLowerCase()
+      );
+      if (knownBuilding) {
+        building = await prisma.building.upsert({
+          where: { code: knownBuilding.code },
+          update: { name: knownBuilding.name },
+          create: { code: knownBuilding.code, name: knownBuilding.name },
+        });
+      }
+    }
+    if (!building) {
+      return NextResponse.json({ error: 'Select a valid campus building.' }, { status: 400 });
     }
 
     // Check for collisions
@@ -88,45 +116,52 @@ export async function POST(request: Request) {
       where: { rollNo: cleanRollNo }
     });
 
-    if (existing && (!currentStudentId || existing.id !== currentStudentId)) {
+    if (currentStudentId && (!existing || existing.id !== currentStudentId)) {
+      return NextResponse.json({ error: 'You may only update your own student profile.' }, { status: 403 });
+    }
+    if (!currentStudentId && existing) {
       return NextResponse.json({ 
         error: 'Roll Number already registered. Please login instead.' 
       }, { status: 409 });
     }
 
-    // Upsert Profile
-    const profile = await prisma.userVehicleProfile.upsert({
-      where: { rollNo: cleanRollNo },
-      update: {
-        name,
-        course,
-        semester,
-        password: hashedPassword,
-        vehicleNo: cleanVehicleNo,
-        license,
-        faculty,
-        rcPhoto: rcPhotoUrl,
-        idCardFront: idFrontUrl,
-        idCardBack: idBackUrl,
-        profilePhoto: profilePhotoUrl,
-      },
-      create: {
-        name,
-        course,
-        semester,
-        rollNo: cleanRollNo,
-        password: hashedPassword,
-        vehicleNo: cleanVehicleNo,
-        license,
-        faculty,
-        rcPhoto: rcPhotoUrl,
-        idCardFront: idFrontUrl,
-        idCardBack: idBackUrl,
-        profilePhoto: profilePhotoUrl,
-      },
-    });
+    const profileData = {
+      name,
+      course,
+      semester,
+      vehicleNo: cleanVehicleNo,
+      license,
+      faculty,
+      buildingId: building.id,
+      rcPhoto: rcPhotoUrl,
+      idCardFront: idFrontUrl,
+      idCardBack: idBackUrl,
+      profilePhoto: profilePhotoUrl,
+    };
+    let profile;
+    if (currentStudentId) {
+      profile = await prisma.userVehicleProfile.update({
+        where: { id: currentStudentId },
+        data: {
+          ...profileData,
+          ...(hashedPassword ? { password: hashedPassword } : {}),
+        },
+      });
+    } else {
+      if (!hashedPassword) {
+        return NextResponse.json({ error: 'Password is required for registration.' }, { status: 400 });
+      }
+      profile = await prisma.userVehicleProfile.create({
+        data: {
+          ...profileData,
+          rollNo: cleanRollNo,
+          password: hashedPassword,
+        },
+      });
+    }
 
-    return NextResponse.json({ message: 'Success', profile }, { status: 201 });
+    const safeProfile = withoutPassword(profile);
+    return NextResponse.json({ message: 'Success', profile: safeProfile }, { status: 201 });
   } catch (error: unknown) {
     logger.error('Profile API critical error', { error: String(error) });
     return NextResponse.json({ 
@@ -135,25 +170,19 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('student_token')?.value;
-    
-    if (!token) {
+    const { isValid, userId, role } = await verifyActiveSession(request);
+    if (!isValid || role !== 'student' || !userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    const studentId = payload.id as string;
-
     const profile = await prisma.userVehicleProfile.findUnique({
-      where: { id: studentId },
+      where: { id: userId },
       include: {
         entries: {
           orderBy: { entryTime: 'desc' },
-          take: 10,
+          include: { building: true },
         }
       }
     });
@@ -163,28 +192,33 @@ export async function GET() {
     }
 
     const secureQR = generateSecureQR({ p: profile.id, v: profile.vehicleNo });
-    return NextResponse.json({ ...profile, secureQR });
+    const safeProfile = withoutPassword(profile);
+    return NextResponse.json({
+      ...safeProfile,
+      entries: profile.entries.map((entry) => ({
+        ...entry,
+        buildingCode: entry.building?.code || null,
+        buildingName: entry.building?.name || null,
+        type: entry.building?.code.toLowerCase().includes('gate') ? 'gate' : 'building',
+      })),
+      secureQR,
+    });
   } catch (error) {
     logger.error('Profile fetch failed', { error: String(error) });
     return NextResponse.json({ error: 'Session expired. Please login again.' }, { status: 401 });
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('student_token')?.value;
-
-    if (!token) {
+    const { isValid, userId, role } = await verifyActiveSession(request);
+    if (!isValid || role !== 'student' || !userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    const studentId = payload.id as string;
-
     // Get the student profile before deleting
     const profile = await prisma.userVehicleProfile.findUnique({
-      where: { id: studentId }
+      where: { id: userId }
     });
 
     if (profile) {
@@ -196,12 +230,13 @@ export async function DELETE() {
 
     // Delete all entry records for this student
     await prisma.entryRecord.deleteMany({
-      where: { profileId: studentId },
+      where: { profileId: userId },
     });
 
+    await prisma.session.deleteMany({ where: { profileId: userId } });
     // Delete the student profile
     await prisma.userVehicleProfile.delete({
-      where: { id: studentId },
+      where: { id: userId },
     });
 
     // Clear the student_token cookie

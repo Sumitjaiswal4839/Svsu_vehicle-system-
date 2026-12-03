@@ -18,8 +18,22 @@ const pool = new pg.Pool({
 
 const adapter = new PrismaPg(pool);
 
+export const globalForKeepAlive = globalThis as unknown as { lastDbActivity: number };
+if (!globalForKeepAlive.lastDbActivity) {
+  globalForKeepAlive.lastDbActivity = Date.now();
+}
+
+const basePrisma = new PrismaClient({ adapter });
+
 export const prisma =
   globalForPrisma.prisma ||
-  new PrismaClient({ adapter });
+  basePrisma.$extends({
+    query: {
+      async $allOperations({ query, args }) {
+        globalForKeepAlive.lastDbActivity = Date.now();
+        return query(args);
+      },
+    },
+  });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

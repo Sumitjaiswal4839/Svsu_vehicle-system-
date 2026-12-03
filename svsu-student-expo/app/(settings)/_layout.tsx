@@ -16,6 +16,8 @@ export default function SettingsLayout() {
       <Stack.Screen name="terms" options={{ title: 'Terms & Conditions' }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
       <Stack.Screen name="faq" options={{ title: 'FAQ' }} />
+      <Stack.Screen name="notifications" options={{ headerShown: false }} />
+      <Stack.Screen name="feedback" options={{ headerShown: false }} />
     </Stack>
   );
 }

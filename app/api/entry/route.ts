@@ -9,6 +9,7 @@ import { cookies } from 'next/headers';
 import { JWT_SECRET } from '@/lib/jwt';
 import { logger } from '@/lib/logger';
 import { sanitizeString } from '@/lib/sanitize';
+import { verifySecureQR } from '@/lib/qr';
 
 
 export async function POST(request: Request) {
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
 
 
     const body = await request.json();
-    const { 
+    let { 
       profileId, 
       isTemporary, 
       visitorName: rawVisitorName, 
@@ -48,8 +49,17 @@ export async function POST(request: Request) {
       faculty,
       course,
       semester,
-      photoUrl
+      photoUrl,
+      qrCodeString
     } = body;
+
+    if (qrCodeString) {
+      const { isValid, payload } = verifySecureQR(qrCodeString);
+      if (!isValid) {
+        return NextResponse.json({ error: 'Invalid or forged QR signature' }, { status: 400 });
+      }
+      profileId = payload.p;
+    }
 
     const visitorName = rawVisitorName ? sanitizeString(rawVisitorName) : rawVisitorName;
     const visitorPurpose = rawVisitorPurpose ? sanitizeString(rawVisitorPurpose) : rawVisitorPurpose;
@@ -58,6 +68,13 @@ export async function POST(request: Request) {
 
     let trustedProfile = null;
     if (profileId) {
+      const activeEntry = await prisma.entryRecord.findFirst({
+        where: { profileId, exitTime: null }
+      });
+      if (activeEntry) {
+        return NextResponse.json({ error: 'Student is already checked in' }, { status: 400 });
+      }
+
       trustedProfile = await prisma.userVehicleProfile.findUnique({ where: { id: profileId } });
       if (!trustedProfile) return NextResponse.json({ error: 'Invalid profile' }, { status: 400 });
     }

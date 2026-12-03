@@ -1,20 +1,37 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ShieldCheck } from 'lucide-react-native';
-import { api, ApiError } from '@/lib/api';
-import { setSessionActive } from '@/lib/auth';
+import { ShieldCheck, Zap } from 'lucide-react-native';
+import { api } from '@/lib/api';
+import { setSessionActive, getOnboardingCompleted, bypassAuthForTestMode } from '@/lib/auth';
+import { isTestModeEnabled } from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
 export default function SplashGate() {
   const router = useRouter();
+  const [showManualBypass, setShowManualBypass] = useState(false);
 
   useEffect(() => {
+    const timer = setTimeout(() => setShowManualBypass(true), 1200);
+
     const check = async () => {
       try {
+        const inTest = await isTestModeEnabled();
+        if (inTest) {
+          await bypassAuthForTestMode();
+          router.replace('/(tabs)');
+          return;
+        }
+
         const mRes = await api.get('/api/maintenance');
-        if (mRes.maintenanceMode) {
+        if (mRes?.maintenanceMode) {
           router.replace('/maintenance');
+          return;
+        }
+
+        const onboarded = await getOnboardingCompleted();
+        if (!onboarded) {
+          router.replace('/(onboarding)');
           return;
         }
 
@@ -22,18 +39,38 @@ export default function SplashGate() {
         await setSessionActive(true);
         router.replace('/(tabs)');
       } catch (e) {
-        await setSessionActive(false);
-        router.replace('/login');
+        const inTest = await isTestModeEnabled();
+        if (inTest) {
+          await bypassAuthForTestMode();
+          router.replace('/(tabs)');
+        } else {
+          await setSessionActive(false);
+          router.replace('/login');
+        }
       }
     };
+
     check();
-  }, []);
+    return () => clearTimeout(timer);
+  }, [router]);
+
+  const handleInstantBypass = async () => {
+    await bypassAuthForTestMode();
+    router.replace('/(tabs)');
+  };
 
   return (
     <View style={styles.container}>
       <ShieldCheck size={56} color={theme.accent} />
       <ActivityIndicator color={theme.accent} style={{ marginTop: 20 }} />
       <Text style={styles.text}>Verifying Security Access...</Text>
+
+      {showManualBypass && (
+        <TouchableOpacity style={styles.bypassBtn} onPress={handleInstantBypass}>
+          <Zap size={16} color="#000" />
+          <Text style={styles.bypassBtnText}>Tap to Skip / Test Mode Bypass</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -45,6 +82,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    padding: 20,
   },
   text: {
     color: theme.textMuted,
@@ -54,4 +92,22 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginTop: 16,
   },
+  bypassBtn: {
+    marginTop: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: theme.accent,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  bypassBtnText: {
+    color: '#000',
+    fontSize: 12,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
 });
+

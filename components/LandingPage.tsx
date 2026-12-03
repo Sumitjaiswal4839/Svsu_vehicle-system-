@@ -6,10 +6,14 @@ import { Shield, Users, LayoutDashboard, ArrowRight, Sparkles, Lock, Smartphone,
 import { motion } from 'framer-motion';
 import { useTheme } from './ThemeProvider';
 import FeedbackModal from './FeedbackModal';
+import AdminLoginModal from './AdminLoginModal';
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [secretTaps, setSecretTaps] = useState(0);
+  const [lastTapTime, setLastTapTime] = useState(0);
   const [userData, setUserData] = useState<{ name: string; role: string; building?: string } | null>(null);
   const [dayWish, setDayWish] = useState('');
 
@@ -43,6 +47,21 @@ export default function LandingPage() {
     };
     checkAuth();
   }, []);
+
+  const handleSecretTap = () => {
+    const now = Date.now();
+    if (now - lastTapTime > 1000) {
+      setSecretTaps(1);
+    } else {
+      const newTaps = secretTaps + 1;
+      setSecretTaps(newTaps);
+      if (newTaps >= 5) {
+        setIsAdminModalOpen(true);
+        setSecretTaps(0);
+      }
+    }
+    setLastTapTime(now);
+  };
 
   const cards = [
     {
@@ -234,11 +253,13 @@ export default function LandingPage() {
           className="mt-14 flex flex-wrap items-center justify-center gap-8"
         >
           {[
-            { label: 'QR-Based Entry', icon: <Shield className="w-4 h-4" /> },
+            { label: 'QR-Based Entry', icon: <Shield className="w-4 h-4" />, onClick: handleSecretTap },
             { label: 'Real-time Monitoring', icon: <Sparkles className="w-4 h-4" /> },
             { label: 'Secure & Encrypted', icon: <Lock className="w-4 h-4" /> },
           ].map((item) => (
-            <div key={item.label} className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest"
+            <div key={item.label} 
+              onClick={item.onClick}
+              className={`flex items-center gap-2 text-xs font-bold uppercase tracking-widest ${item.onClick ? 'cursor-pointer select-none' : ''}`}
               style={{ color: 'var(--foreground)', opacity: 0.4 }}>
               {item.icon}
               {item.label}
@@ -285,6 +306,7 @@ export default function LandingPage() {
       </div>
 
       <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
+      <AdminLoginModal isOpen={isAdminModalOpen} onClose={() => setIsAdminModalOpen(false)} />
     </main>
   );
 }

@@ -48,11 +48,11 @@ export default function FeedbackScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft color={theme.text} size={24} />
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.7}>
+          <ArrowLeft color={theme.text} size={20} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Send Feedback</Text>
-        <View style={{ width: 24 }} />
+        <View style={{ width: 36 }} />
       </View>
 
       <KeyboardAvoidingView 
@@ -109,28 +109,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: theme.border,
+    borderBottomColor: '#27272a',
   },
   backBtn: {
-    padding: 8,
-    marginLeft: -8,
+    padding: 6,
+    borderRadius: 10,
+    backgroundColor: '#18181b',
+    borderWidth: 1,
+    borderColor: '#27272a',
   },
   headerTitle: {
     color: theme.text,
-    fontSize: 18,
-    fontFamily: 'Inter-Bold',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   scrollContent: {
-    padding: 24,
+    padding: 20,
   },
   subtitle: {
     color: theme.text,
-    fontSize: 24,
-    fontFamily: 'Inter-Black',
-    marginBottom: 24,
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 20,
     textAlign: 'center',
   },
   starsContainer: {

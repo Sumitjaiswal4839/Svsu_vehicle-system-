@@ -10,7 +10,7 @@ export async function logAudit({
   metadata = {} 
 }: { 
   userId?: string;
-  action: 'LOGIN' | 'ENTRY_AUTH' | 'EXIT_AUTH' | 'VISITOR_ADD' | 'ADMIN_UNLOCK' | 'LOGOUT'; 
+  action: 'LOGIN' | 'ENTRY_AUTH' | 'EXIT_AUTH' | 'VISITOR_ADD' | 'VISITOR_EXIT' | 'ADMIN_UNLOCK' | 'LOGOUT'; 
   resource?: string; 
   metadata?: any;
 }) {
@@ -29,7 +29,7 @@ export async function logAudit({
     if (authToken) {
       try {
         const { payload } = await jwtVerify(authToken, JWT_SECRET);
-        performerId = payload.userId as string;
+        performerId = payload.id as string;
         performerRole = payload.role as string;
       } catch (e) {}
     } else if (studentToken) {

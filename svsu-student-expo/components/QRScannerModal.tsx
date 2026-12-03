@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { X, ScanLine } from 'lucide-react-native';
+import { X, ScanLine, Zap } from 'lucide-react-native';
 import { theme } from '@/lib/theme';
+import { GATE_QR_ENTRY, GATE_QR_EXIT } from '@/lib/config';
 
 interface Props {
   isOpen: boolean;
@@ -29,6 +30,12 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }: Props
     if (scannedRef.current) return;
     scannedRef.current = true;
     onScanSuccess(data);
+  };
+
+  const handleSimulate = (qrCode: string) => {
+    if (scannedRef.current) return;
+    scannedRef.current = true;
+    onScanSuccess(qrCode);
   };
 
   return (
@@ -68,18 +75,41 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }: Props
               <Text style={styles.hintText}>Point camera at the SVSU gate QR code</Text>
             </View>
           </View>
+
+          {/* Quick simulation buttons for developer / preview test mode */}
+          <View style={styles.testButtonsWrap} pointerEvents="auto">
+            <Text style={styles.testHint}>DEVELOPER TEST BYPASS</Text>
+            <View style={styles.testBtnRow}>
+              <TouchableOpacity
+                style={styles.testScanBtn}
+                onPress={() => handleSimulate(GATE_QR_ENTRY)}
+              >
+                <Zap size={14} color="#000" />
+                <Text style={styles.testScanBtnText}>Simulate Entry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.testScanBtn, { backgroundColor: '#3b82f6' }]}
+                onPress={() => handleSimulate(GATE_QR_EXIT)}
+              >
+                <Zap size={14} color="#fff" />
+                <Text style={[styles.testScanBtnText, { color: '#fff' }]}>Simulate Exit</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
       </View>
     </Modal>
   );
 }
 
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'space-between',
   },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -140,4 +170,43 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   permissionBtnText: { color: '#fff', fontWeight: '800' },
+  testButtonsWrap: {
+    backgroundColor: 'rgba(0,0,0,0.85)',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 20,
+  },
+  testHint: {
+    color: '#eab308',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  testBtnRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  testScanBtn: {
+    flex: 1,
+    backgroundColor: theme.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  testScanBtnText: {
+    color: '#000',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+  },
 });
+

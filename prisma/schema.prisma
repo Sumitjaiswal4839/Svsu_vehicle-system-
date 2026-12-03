@@ -28,6 +28,7 @@ model UserVehicleProfile {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   entries      EntryRecord[]
+  sessions     Session[]
   
   buildingId   String?
   building     Building? @relation(fields: [buildingId], references: [id])
@@ -126,8 +127,10 @@ model VisitorEntry {
 
 model Session {
   id               String   @id @default(uuid())
-  userId           String
-  user             User     @relation(fields: [userId], references: [id])
+  userId           String?
+  user             User?    @relation(fields: [userId], references: [id])
+  profileId        String?
+  profile          UserVehicleProfile? @relation(fields: [profileId], references: [id])
   token            String   @unique
   refreshTokenHash String?  @unique
   ipAddress        String?
@@ -136,6 +139,7 @@ model Session {
   createdAt        DateTime @default(now())
 
   @@index([userId])
+  @@index([profileId])
   @@index([token])
 }
 

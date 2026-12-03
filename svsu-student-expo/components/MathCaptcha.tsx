@@ -5,9 +5,10 @@ import { theme } from '@/lib/theme';
 
 interface Props {
   onVerify: (isValid: boolean) => void;
+  autoVerified?: boolean;
 }
 
-export default function MathCaptcha({ onVerify }: Props) {
+export default function MathCaptcha({ onVerify, autoVerified }: Props) {
   const [num1, setNum1] = useState(0);
   const [num2, setNum2] = useState(0);
   const [userInput, setUserInput] = useState('');
@@ -25,6 +26,14 @@ export default function MathCaptcha({ onVerify }: Props) {
     generateCaptcha();
   }, []);
 
+  useEffect(() => {
+    if (autoVerified) {
+      setUserInput(String(num1 + num2));
+      setIsError(false);
+      onVerify(true);
+    }
+  }, [autoVerified, num1, num2]);
+
   const handleChange = (val: string) => {
     setUserInput(val);
     const numeric = parseInt(val, 10);
@@ -40,6 +49,7 @@ export default function MathCaptcha({ onVerify }: Props) {
       }
     }
   };
+
 
   return (
     <View style={{ gap: 10 }}>

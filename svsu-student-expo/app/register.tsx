@@ -29,7 +29,7 @@ import PrimaryButton from '@/components/PrimaryButton';
 import { api, ApiError } from '@/lib/api';
 import { setSessionActive } from '@/lib/auth';
 import { getAutoBuilding, BUILDING_MAP } from '@/lib/buildingLogic';
-import { isValidVehicleNumber, formatVehicleNumber } from '@/lib/validation';
+import { isValidVehicleNumber, formatVehicleNumber, validatePassword } from '@/lib/validation';
 import { theme } from '@/lib/theme';
 import type { RegisterFormData, StudentProfile } from '@/lib/types';
 
@@ -138,6 +138,14 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (form.password) {
+      const pwdValidation = validatePassword(form.password);
+      if (!pwdValidation.valid) {
+        Alert.alert('Invalid Password', pwdValidation.message);
+        return;
+      }
+    }
+
     if (!isValidVehicleNumber(form.vehicleNo)) {
       Alert.alert('Invalid vehicle number', 'Use format: HR 26 AB 1234');
       return;
@@ -153,7 +161,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       await api.post('/api/profile', payload);
-      await setSessionActive(true);
+      await setSessionActive(isEdit);
       Alert.alert('Success', `Profile ${isEdit ? 'updated' : 'saved'} successfully!`);
       router.replace(isEdit ? '/(tabs)' : '/login');
     } catch (e) {
@@ -222,27 +230,22 @@ export default function RegisterScreen() {
                 onCapture={(uri) => update({ profilePhoto: uri })}
               />
 
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <FormField label="Roll Number" required value={form.rollNo} onChangeText={(v) => update({ rollNo: v })} placeholder="2100..." autoCapitalize="none" editable={!isEdit} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <FormField
-                    label="Set Password"
-                    required={!isEdit}
-                    icon={<Lock size={16} color={theme.textMuted} />}
-                    value={form.password}
-                    onChangeText={(v) => update({ password: v })}
-                    placeholder={isEdit ? 'Leave blank to keep' : '••••••••'}
-                    secureTextEntry={!showPassword}
-                    rightElement={
-                      <TouchableOpacity onPress={() => setShowPassword((s) => !s)}>
-                        {showPassword ? <EyeOff size={16} color={theme.textMuted} /> : <Eye size={16} color={theme.textMuted} />}
-                      </TouchableOpacity>
-                    }
-                  />
-                </View>
-              </View>
+              <FormField label="Roll Number" required value={form.rollNo} onChangeText={(v) => update({ rollNo: v })} placeholder="2100..." autoCapitalize="none" editable={!isEdit} />
+
+              <FormField
+                label="Set Password"
+                required={!isEdit}
+                icon={<Lock size={16} color={theme.textMuted} />}
+                value={form.password}
+                onChangeText={(v) => update({ password: v })}
+                placeholder={isEdit ? 'Leave blank to keep' : '••••••••'}
+                secureTextEntry={!showPassword}
+                rightElement={
+                  <TouchableOpacity onPress={() => setShowPassword((s) => !s)}>
+                    {showPassword ? <EyeOff size={16} color={theme.textMuted} /> : <Eye size={16} color={theme.textMuted} />}
+                  </TouchableOpacity>
+                }
+              />
 
               <SelectField
                 label="Faculty"
@@ -253,14 +256,9 @@ export default function RegisterScreen() {
                 options={FACULTIES.map((f) => ({ label: f, value: f }))}
               />
 
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <FormField label="Course" required value={form.course} onChangeText={(v) => update({ course: v })} placeholder="B.Tech CS" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <SelectField label="Semester" required value={form.semester} onChange={(v) => update({ semester: v })} placeholder="Select" options={SEMESTERS} />
-                </View>
-              </View>
+              <FormField label="Course" required value={form.course} onChangeText={(v) => update({ course: v })} placeholder="B.Tech CS" />
+
+              <SelectField label="Semester" required value={form.semester} onChange={(v) => update({ semester: v })} placeholder="Select" options={SEMESTERS} />
 
               <SelectField
                 label="Assigned Security Zone (Building)"
@@ -353,13 +351,9 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 1, padding: 18, paddingTop: 60, paddingBottom: 60 },
+  scroll: { flexGrow: 1, padding: 24, paddingTop: 60, paddingBottom: 60 },
   card: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 30,
-    padding: 22,
+    flex: 1,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 26 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },

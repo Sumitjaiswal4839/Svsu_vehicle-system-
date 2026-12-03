@@ -5,19 +5,19 @@ import { SignJWT } from 'jose';
 import { cookies, headers } from 'next/headers';
 import crypto from 'crypto';
 import { logAudit } from '@/lib/audit';
-import { checkRateLimit, resetRateLimit } from '@/lib/rate-limit';
+import { ratelimit, getClientIp } from '@/lib/rate-limit';
 import { JWT_SECRET } from '@/lib/jwt';
 import { logger } from '@/lib/logger';
 
 export async function POST(request: Request) {
   try {
     const headersList = await headers();
-    const ip = headersList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+    const ip = getClientIp(request);
 
     // Rate limiting — 5 attempts per 15 minutes per IP
-    const rateLimit = checkRateLimit(`guard:${ip}`);
-    if (!rateLimit.allowed) {
-      const minutes = Math.ceil(rateLimit.resetIn / 60000);
+    const { success, reset } = await ratelimit.limit(`guard:${ip}`);
+    if (!success) {
+      const minutes = Math.max(1, Math.ceil((reset - Date.now()) / 60000));
       return NextResponse.json(
         { error: `Too many login attempts. Try again in ${minutes} minute${minutes > 1 ? 's' : ''}.` },
         { status: 429 }
@@ -69,9 +69,6 @@ export async function POST(request: Request) {
     const cookieStore = await cookies();
     const userAgent = headersList.get('user-agent') || 'Unknown';
     
-    // Reset rate limit on successful login
-    resetRateLimit(`guard:${ip}`);
-    
     // Set Cookies
     cookieStore.set('auth_token', accessToken, {
       httpOnly: true,
@@ -107,7 +104,7 @@ export async function POST(request: Request) {
         ipAddress: ip,
         userAgent: userAgent,
         refreshTokenHash: crypto.createHash('sha256').update(refreshToken).digest('hex'),
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
       }
     });
 

@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyActiveSession } from '@/lib/auth';
+import { ratelimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const { success } = await ratelimit.limit(`feedback:${ip}`);
+    if (!success) {
+      return NextResponse.json({ error: 'Too many feedback requests. Please try later.' }, { status: 429 });
+    }
+
     const { rollNo, name, rating, comment, source } = await request.json();
 
     if (!rating || rating < 1 || rating > 5) {

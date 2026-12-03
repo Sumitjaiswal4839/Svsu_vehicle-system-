@@ -2,14 +2,15 @@ import { logger } from '@/lib/logger';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { validatePassword } from '@/lib/validation';
 
-import { checkRateLimit } from '@/lib/rate-limit';
+import { ratelimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
-    const rl = checkRateLimit(`reset:${ip}`);
-    if (!rl.allowed) {
+    const ip = getClientIp(request);
+    const { success } = await ratelimit.limit(`reset:${ip}`);
+    if (!success) {
       return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
     }
 
@@ -19,8 +20,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
     }
 
-    if (newPassword.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 });
+    const passwordCheck = validatePassword(newPassword);
+    if (!passwordCheck.valid) {
+      return NextResponse.json({ error: passwordCheck.message }, { status: 400 });
     }
 
     // Verify student exists with matching rollNo AND vehicleNo

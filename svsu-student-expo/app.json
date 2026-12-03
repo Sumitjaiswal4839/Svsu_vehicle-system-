@@ -7,12 +7,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0a0a0c"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -59,10 +53,21 @@
           "savePhotosPermission": "Allow SVSU Gate Pass to save your Gate Pass QR to your photos."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-sharing",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0a0a0c"
+        }
+      ],
+      "expo-status-bar"
     ],
+
     "extra": {
-      "apiBaseUrl": "https://YOUR-DEPLOYED-BACKEND-URL.example.com"
+      "apiBaseUrl": "https://svsu-vehicle-info.vercel.app"
     }
   }
 }

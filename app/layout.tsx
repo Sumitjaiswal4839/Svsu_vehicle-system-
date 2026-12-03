@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 import GlobalMaintenanceCheck from "@/components/GlobalMaintenanceCheck";
+import { SessionRefresher } from "@/components/SessionRefresher";
 
 export const metadata: Metadata = {
   title: "SVSU Campus Control Center | Entry-Exit System",
@@ -34,6 +35,7 @@ export default function RootLayout({
         <ThemeProvider>
           <GlobalMaintenanceCheck>
             <Toaster position="top-right" richColors />
+            <SessionRefresher />
             <Navbar />
             <ErrorBoundary>
               {children}

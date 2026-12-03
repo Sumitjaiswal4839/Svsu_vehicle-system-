@@ -20,6 +20,23 @@ export function validateRollNo(rollNo: string): boolean {
 }
 
 export function validatePassword(password: string): { valid: boolean; message?: string } {
-  if (password.length < 6) return { valid: false, message: 'Password must be at least 6 characters' };
+  if (password.length < 12) {
+    return { valid: false, message: 'Password must be at least 12 characters long' };
+  }
+  if (password.length > 25) {
+    return { valid: false, message: 'Password cannot exceed 25 characters' };
+  }
+  
+  const hasAlphabet = /[a-zA-Z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+
+  if (!hasAlphabet || !hasNumber || !hasSpecial) {
+    return { 
+      valid: false, 
+      message: 'Password must contain at least one alphabet, one number, and one special character' 
+    };
+  }
+
   return { valid: true };
 }

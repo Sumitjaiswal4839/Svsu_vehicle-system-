@@ -1,49 +1,28 @@
-/**
- * In-memory rate limiter for login endpoints.
- * Max 5 attempts per IP per 15 minutes.
- * Note: For production with multiple instances, integrate Redis or Upstash 
- * here and rely on X-Forwarded-For proxy headers.
- */
-interface RateLimitEntry {
-  count: number;
-  resetAt: number;
-}
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
-const store = new Map<string, RateLimitEntry>();
+// Initialize Upstash Redis (Make sure UPSTASH_REDIS_REST_URL & TOKEN are in .env)
+const redis = new Redis({
+  url: process.env.UPSTASH_REDIS_REST_URL!,
+  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+});
 
-const MAX_ATTEMPTS = 5;
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+// Create a new ratelimiter, that allows 5 requests per 15 minutes
+export const ratelimit = new Ratelimit({
+  redis: redis,
+  limiter: Ratelimit.slidingWindow(5, "15 m"),
+  analytics: true,
+  prefix: "@upstash/ratelimit",
+});
 
-export function checkRateLimit(ip: string): { allowed: boolean; remaining: number; resetIn: number } {
-  const now = Date.now();
-  const entry = store.get(ip);
-
-  if (!entry || now > entry.resetAt) {
-    // First attempt or window expired — reset
-    store.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return { allowed: true, remaining: MAX_ATTEMPTS - 1, resetIn: WINDOW_MS };
-  }
-
-  if (entry.count >= MAX_ATTEMPTS) {
-    const resetIn = entry.resetAt - now;
-    return { allowed: false, remaining: 0, resetIn };
-  }
-
-  entry.count += 1;
-  store.set(ip, entry);
-  return { allowed: true, remaining: MAX_ATTEMPTS - entry.count, resetIn: entry.resetAt - now };
-}
-
-export function resetRateLimit(ip: string) {
-  store.delete(ip);
-}
-
-// Cleanup expired entries every 30 minutes to prevent memory leak
-if (typeof setInterval !== 'undefined') {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, val] of store.entries()) {
-      if (now > val.resetAt) store.delete(key);
-    }
-  }, 30 * 60 * 1000);
+// Helper function to extract true un-spoofable client IP
+export function getClientIp(request: Request): string {
+  const headers = request.headers;
+  // Never trust raw client-supplied x-forwarded-for blindly unless behind a strict trusted proxy.
+  // Use platform specific real IP headers (e.g., Vercel's x-real-ip or Cloudflare's cf-connecting-ip)
+  return (
+    headers.get("x-real-ip") ||
+    headers.get("cf-connecting-ip") ||
+    "127.0.0.1"
+  );
 }

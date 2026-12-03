@@ -1,15 +1,69 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
-import { ChevronRight, LogOut, Trash2, FileText, Shield, HelpCircle, Edit3, MessageSquare } from 'lucide-react-native';
+import {
+  ChevronRight,
+  LogOut,
+  Trash2,
+  FileText,
+  Shield,
+  HelpCircle,
+  Edit3,
+  MessageSquare,
+  Zap,
+  RefreshCcw,
+  Navigation,
+  Bell,
+} from 'lucide-react-native';
 import { api, ApiError } from '@/lib/api';
 import { setSessionActive } from '@/lib/auth';
+import {
+  isTestModeEnabled,
+  setTestMode,
+  toggleCampusPresence,
+  resetMockData,
+  getMockStudentProfile,
+} from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [testMode, setTestModeState] = useState(false);
+  const [isInsideCampus, setIsInsideCampus] = useState(true);
+
+  useEffect(() => {
+    isTestModeEnabled().then(setTestModeState);
+    getMockStudentProfile().then((p) => {
+      setIsInsideCampus(p.entries?.some((e) => !e.exitTime) ?? false);
+    });
+  }, []);
+
+  const handleToggleTestMode = async (value: boolean) => {
+    await setTestMode(value);
+    setTestModeState(value);
+    Alert.alert(
+      value ? 'Test Mode Enabled' : 'Live Mode Enabled',
+      value
+        ? 'App is now in offline mock mode. All tabs and forms are previewable.'
+        : 'App will now connect to the real backend server.'
+    );
+  };
+
+  const handleToggleCampusStatus = async () => {
+    const inside = await toggleCampusPresence();
+    setIsInsideCampus(inside);
+    Alert.alert(
+      'Status Switched',
+      inside ? 'Simulated: Vehicle is now INSIDE campus.' : 'Simulated: Vehicle has EXITED campus.'
+    );
+  };
+
+  const handleResetTestData = async () => {
+    await resetMockData();
+    setIsInsideCampus(true);
+    Alert.alert('Data Reset', 'Mock student profile and gate entries reset to defaults.');
+  };
 
   const handleLogout = async () => {
     try {
@@ -51,8 +105,67 @@ export default function SettingsScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
       
+      {/* Developer / Test Mode Control Section */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Account</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Developer & Test Mode</Text>
+          <View style={[styles.statusBadge, { backgroundColor: testMode ? '#eab308' : '#71717a' }]}>
+            <Text style={styles.statusBadgeText}>{testMode ? 'BYPASS ACTIVE' : 'LIVE API'}</Text>
+          </View>
+        </View>
+
+        <View style={styles.row}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Zap size={18} color={testMode ? theme.accent : theme.textMuted} />
+            <View>
+              <Text style={styles.rowLabel}>Test Mode Bypass</Text>
+              <Text style={styles.rowSub}>Offline mock data for instant preview</Text>
+            </View>
+          </View>
+          <Switch
+            value={testMode}
+            onValueChange={handleToggleTestMode}
+            trackColor={{ false: '#27272a', true: theme.accent }}
+            thumbColor={testMode ? '#000' : '#a1a1aa'}
+          />
+        </View>
+
+        {testMode && (
+          <>
+            <TouchableOpacity style={styles.row} onPress={handleToggleCampusStatus}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <Navigation size={18} color="#3b82f6" />
+                <View>
+                  <Text style={styles.rowLabel}>Toggle Vehicle Presence</Text>
+                  <Text style={styles.rowSub}>
+                    Current: {isInsideCampus ? '🟢 Inside Campus' : '⚪ Outside Campus'}
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={18} color={theme.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.row} onPress={handleResetTestData}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                <RefreshCcw size={18} color={theme.accent} />
+                <View>
+                  <Text style={styles.rowLabel}>Reset Mock Data</Text>
+                  <Text style={styles.rowSub}>Restore default student info & entries</Text>
+                </View>
+              </View>
+              <ChevronRight size={18} color={theme.textMuted} />
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Account & Preferences</Text>
+        <SettingRow 
+          icon={<Bell size={18} color="#38bdf8" />} 
+          label="Notifications & Device Alerts" 
+          onPress={() => router.push('/(settings)/notifications')} 
+        />
         <SettingRow 
           icon={<Edit3 size={18} color={theme.textMuted} />} 
           label="Edit Profile Details" 
@@ -96,10 +209,12 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
+
       <View style={styles.footer}>
-        <Text style={styles.footerText}>SVSU Vehicle Control Center</Text>
+        <Text style={styles.footerText}>SVSU Campus Center</Text>
         <Text style={styles.versionText}>Version {appVersion}</Text>
       </View>
+
 
     </ScrollView>
   );
@@ -128,6 +243,24 @@ const styles = StyleSheet.create({
     padding: 8,
     marginBottom: 20,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 12,
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginTop: 8,
+  },
+  statusBadgeText: {
+    color: '#000',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
   sectionTitle: {
     color: theme.textMuted,
     fontSize: 11,
@@ -150,6 +283,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  rowSub: {
+    color: theme.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+
   dangerRow: {
     flexDirection: 'row',
     alignItems: 'center',

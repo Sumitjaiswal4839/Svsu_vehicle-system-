@@ -29,6 +29,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { convertToCSV, downloadCSV } from '@/lib/export';
 import Logo from '@/components/Logo';
+import { DashboardAutoRefresh } from '@/components/DashboardPoller';
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -319,6 +320,7 @@ export default function AdminDashboard() {
 
   return (
     <main className="min-h-screen bg-background text-foreground p-4 md:p-8 pt-32 md:pt-40 relative overflow-hidden transition-colors duration-500">
+      <DashboardAutoRefresh intervalMs={30000} />
       {/* Background Glow */}
       <div className="absolute top-[-20%] right-[-10%] w-[60%] h-[60%] bg-accent/20 rounded-full blur-[150px] -z-10" />
       <div className="absolute bottom-[-20%] left-[-10%] w-[50%] h-[50%] bg-purple-600/5 rounded-full blur-[150px] -z-10" />

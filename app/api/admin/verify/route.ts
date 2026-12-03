@@ -29,7 +29,8 @@ export async function GET(request: Request) {
     if (qr) {
       try {
         const payload = verifySecureQR(decodeURIComponent(qr));
-        id = payload.p; // from { p: profile.id, v: profile.vehicleNo }
+        if (!payload.isValid || !payload.payload) { throw new Error('Invalid payload'); }
+        id = payload.payload.p; // from { p: profile.id, v: profile.vehicleNo }
       } catch (e) {
         return NextResponse.json({ error: 'Invalid or Forged QR Code' }, { status: 400 });
       }

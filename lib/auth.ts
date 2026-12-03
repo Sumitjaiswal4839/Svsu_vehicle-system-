@@ -3,11 +3,23 @@ import { cookies } from 'next/headers';
 import { jwtVerify } from 'jose';
 import { JWT_SECRET } from './jwt';
 
-export async function verifyActiveSession() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('auth_token')?.value;
+export async function getAuthToken(request?: Request) {
+  const authorization = request?.headers.get('authorization');
+  const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (bearerToken) return bearerToken;
 
-  if (!token) return { isValid: false };
+  const cookieStore = await cookies();
+  return (
+    cookieStore.get('auth_token')?.value ||
+    cookieStore.get('student_token')?.value ||
+    cookieStore.get('admin_token')?.value
+  );
+}
+
+export async function verifyActiveSession(request?: Request) {
+  const token = await getAuthToken(request);
+
+  if (!token) return { isValid: false, error: 'No token' };
 
   try {
     const { payload } = await jwtVerify(token, JWT_SECRET);
@@ -17,14 +29,16 @@ export async function verifyActiveSession() {
       where: { token }
     });
 
-    if (!activeSession) return { isValid: false };
+    if (!activeSession || activeSession.expiresAt <= new Date()) {
+      return { isValid: false };
+    }
 
     return { 
       isValid: true, 
       userId: payload.id as string, 
       role: payload.role as string 
     };
-  } catch (error) {
+  } catch {
     return { isValid: false };
   }
 }

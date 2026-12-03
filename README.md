@@ -77,7 +77,14 @@ SV-VSS provides a triple-role architecture:
    npm run seed
    ```
 
-7. **Start development server:**
+7. **Seed gate and building locations (for guard assignment):**
+   ```bash
+   npm run seed:buildings
+   ```
+   Assign each guard to the matching location in the admin dashboard so student
+   scans at that location appear in the guard's dashboard.
+
+8. **Start development server:**
    ```bash
    npm run dev
    ```
@@ -110,6 +117,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
 | `npm run seed` | Seed default admin and guard accounts |
+| `npm run seed:buildings` | Seed gate and building locations |
 | `npm run migrate` | Deploy Prisma migrations (`prisma migrate deploy`) |
 | `npm run migrate:dev` | Create and apply a new migration (`prisma migrate dev`) |
 
@@ -127,8 +135,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | GET | `/api/dashboard` | Guard cookie | Live dashboard data (paginated) |
 | POST | `/api/entry` | Guard cookie | Register vehicle entry |
 | POST | `/api/exit` | Guard cookie | Register vehicle exit |
-| GET/POST | `/api/profile` | Student cookie | Get or create student profile |
-| DELETE | `/api/profile` | Student cookie | Delete account (GDPR) |
+| POST | `/api/student/scans` | Student session | Record a student's own gate/building scan |
+| GET/POST | `/api/profile` | Student session | Get or create/update student profile |
+| DELETE | `/api/profile` | Student session | Delete account (GDPR) |
 | POST | `/api/visitor/entry` | Guard cookie | Register temporary visitor |
 | GET | `/api/buildings` | — | List all buildings (cached 1h) |
 | GET | `/api/admin/stats` | Admin cookie | System statistics (cached 30s) |
@@ -164,6 +173,16 @@ prisma.config.ts     # Prisma 7 config (datasource URL)
 
 ---
 
+## Student Mobile App
+
+The Expo student app lives in [`svsu-student-expo/`](./svsu-student-expo/).
+Its `.env.example` points to `https://svsu-vehicle-info.vercel.app` and disables
+mock mode by default. See the [mobile setup guide](./svsu-student-expo/README.md)
+for local-device configuration and Android/iOS build instructions. Mobile
+student API requests use Bearer tokens; web sessions continue to use cookies.
+
+---
+
 ## Deployment (Vercel)
 
 1. Push to GitHub.
@@ -178,7 +197,7 @@ prisma.config.ts     # Prisma 7 config (datasource URL)
 
 ## Security Features
 
-- HttpOnly, `SameSite=strict` cookies for all auth tokens
+- HttpOnly, `SameSite` cookies for web sessions; mobile access tokens stored in SecureStore
 - JWT secret validated at startup (no fallback)
 - HTTP security headers (X-Frame-Options, CSP, etc.)
 - Input sanitization on all string fields

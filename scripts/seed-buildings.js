@@ -17,8 +17,12 @@ const buildings = [
   { name: 'Building 3 East', code: '3E' },
   { name: 'Building 2 West', code: '2W' },
   { name: 'Building 3 West', code: '3W' },
-  { name: 'Workshop', code: 'Workshop' },
+  { name: 'Central Library', code: 'Library' },
+  { name: 'Auditorium', code: 'Auditorium' },
+  { name: 'Workshop Block', code: 'Workshop' },
   { name: 'Gymnasium', code: 'Gymnasium' },
+  { name: 'Administrative Block', code: 'Admin' },
+  { name: 'Campus Main Gate (North)', code: 'MAIN GATE' },
 ];
 
 async function main() {

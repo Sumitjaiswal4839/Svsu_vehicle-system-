@@ -1,21 +1,22 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { SignJWT } from 'jose';
 import { headers } from 'next/headers';
-import { checkRateLimit, resetRateLimit } from '@/lib/rate-limit';
+import { ratelimit, getClientIp } from '@/lib/rate-limit';
 import { JWT_SECRET } from '@/lib/jwt';
 import { logger } from '@/lib/logger';
 
 export async function POST(request: Request) {
   try {
     const headersList = await headers();
-    const ip = headersList.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+    const ip = getClientIp(request);
 
     // Rate limiting — 5 attempts per 15 minutes per IP
-    const rateLimit = checkRateLimit(`student:${ip}`);
-    if (!rateLimit.allowed) {
-      const minutes = Math.ceil(rateLimit.resetIn / 60000);
+    const { success, reset } = await ratelimit.limit(`student:${ip}`);
+    if (!success) {
+      const minutes = Math.max(1, Math.ceil((reset - Date.now()) / 60000));
       return NextResponse.json(
         { error: `Too many login attempts. Try again in ${minutes} minute${minutes > 1 ? 's' : ''}.` },
         { status: 429 }
@@ -42,9 +43,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid password. Please try again.' }, { status: 401 });
     }
 
-    // Reset rate limit on successful login
-    resetRateLimit(`student:${ip}`);
-
     // Update last login timestamp
     await prisma.userVehicleProfile.update({
       where: { id: student.id },
@@ -62,8 +60,25 @@ export async function POST(request: Request) {
       .setExpirationTime('5d')
       .sign(JWT_SECRET);
 
+    const refreshToken = crypto.randomBytes(64).toString('hex');
+    const refreshTokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    const userAgent = headersList.get('user-agent') || 'Unknown';
+
+    await prisma.session.create({
+      data: {
+        profileId: student.id,
+        token,
+        refreshTokenHash,
+        ipAddress: ip,
+        userAgent,
+        expiresAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000), // 5 days
+      },
+    });
+
+    const mobileClient = request.headers.get('x-mobile-client') === 'true';
     const response = NextResponse.json({ 
       message: 'Logged in successfully',
+      ...(mobileClient ? { token } : {}),
       student: { name: student.name, rollNo: student.rollNo },
       redirectTo: '/student/dashboard'
     });
@@ -72,7 +87,7 @@ export async function POST(request: Request) {
     response.cookies.set('student_token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict', // Changed to strict for better security
+      sameSite: 'lax', // Relaxed for Expo app/web compatibility
       maxAge: 5 * 24 * 60 * 60, // 5 days
       path: '/',
     });

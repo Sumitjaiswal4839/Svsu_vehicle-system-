@@ -10,8 +10,9 @@ export default function MaintenanceScreen() {
     <SafeAreaView style={styles.container}>
       <LinearGradient
         colors={[theme.background, '#1a1010']}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
+
       
       <View style={styles.iconContainer}>
         <Wrench size={48} color={theme.error} />

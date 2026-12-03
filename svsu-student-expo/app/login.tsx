@@ -11,12 +11,13 @@ import {
   Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Shield, User, Lock, ArrowRight, Eye, EyeOff, Info } from 'lucide-react-native';
+import { Shield, User, Lock, ArrowRight, Eye, EyeOff, Info, Zap, Sparkles } from 'lucide-react-native';
 import FormField from '@/components/FormField';
 import MathCaptcha from '@/components/MathCaptcha';
 import PrimaryButton from '@/components/PrimaryButton';
 import { api, ApiError } from '@/lib/api';
-import { setSessionActive } from '@/lib/auth';
+import { setAccessToken, setSessionActive, bypassAuthForTestMode } from '@/lib/auth';
+import { setTestMode } from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
 export default function LoginScreen() {
@@ -26,7 +27,8 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [captchaOk, setCaptchaOk] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(true);
+  const [autoCaptcha, setAutoCaptcha] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false); // Default to false to not obstruct preview
 
   const handleSubmit = async () => {
     if (!rollNo || !password) {
@@ -35,7 +37,14 @@ export default function LoginScreen() {
     }
     setLoading(true);
     try {
-      await api.post('/api/auth/student/login', { rollNo, password });
+      const { token } = await api.post<{ token?: string }>('/api/auth/student/login', {
+        rollNo,
+        password,
+      });
+      if (!token) {
+        throw new ApiError('The backend did not issue a mobile session token. Update the deployed backend and try again.', 502);
+      }
+      await setAccessToken(token);
       await setSessionActive(true);
       router.replace('/(tabs)');
     } catch (e) {
@@ -44,6 +53,26 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleTestModeBypass = async () => {
+    setLoading(true);
+    try {
+      await bypassAuthForTestMode();
+      router.replace('/(tabs)');
+    } catch {
+      Alert.alert('Error', 'Failed to activate test mode bypass');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFillDemoCredentials = async () => {
+    await setTestMode(true);
+    setRollNo('21001015099');
+    setPassword('svsu@demo123');
+    setAutoCaptcha(true);
+    setCaptchaOk(true);
   };
 
   return (
@@ -59,6 +88,36 @@ export default function LoginScreen() {
             </View>
             <Text style={styles.title}>Student Login</Text>
             <Text style={styles.subtitle}>Verify your identity to access Gate Pass</Text>
+          </View>
+
+          {/* Test Mode Developer Bypass Banner */}
+          <View style={styles.testModeCard}>
+            <View style={styles.testModeHeader}>
+              <View style={styles.testBadge}>
+                <Sparkles size={14} color="#000" />
+                <Text style={styles.testBadgeText}>DEVELOPER PREVIEW</Text>
+              </View>
+              <Text style={styles.testModeDesc}>
+                Preview and edit all screens instantly without backend errors.
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.bypassBtn}
+              onPress={handleTestModeBypass}
+              activeOpacity={0.8}
+            >
+              <Zap size={18} color="#000" />
+              <Text style={styles.bypassBtnText}>⚡ Enter Test Mode (Skip Login)</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.demoFillBtn}
+              onPress={handleFillDemoCredentials}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.demoFillText}>Auto-Fill Demo Credentials & Captcha</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={{ gap: 20 }}>
@@ -97,7 +156,7 @@ export default function LoginScreen() {
               />
             </View>
 
-            <MathCaptcha onVerify={setCaptchaOk} />
+            <MathCaptcha onVerify={setCaptchaOk} autoVerified={autoCaptcha} />
 
             <PrimaryButton
               title={loading ? 'Verifying...' : 'Sign In'}
@@ -145,14 +204,11 @@ export default function LoginScreen() {
   );
 }
 
+
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingTop: 80, paddingBottom: 40 },
+  scroll: { flexGrow: 1, padding: 24, paddingTop: 80, paddingBottom: 40 },
   card: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 32,
-    padding: 26,
+    flex: 1,
   },
   headerBlock: { alignItems: 'center', marginBottom: 30, gap: 6 },
   iconBadge: {
@@ -228,4 +284,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  testModeCard: {
+    backgroundColor: '#18181b',
+    borderWidth: 1.5,
+    borderColor: '#eab30880',
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 24,
+    gap: 12,
+  },
+  testModeHeader: {
+    gap: 6,
+  },
+  testBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#eab308',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  testBadgeText: {
+    color: '#000',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  testModeDesc: {
+    color: theme.textMuted,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  bypassBtn: {
+    backgroundColor: theme.accent,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  bypassBtnText: {
+    color: '#000',
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  demoFillBtn: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoFillText: {
+    color: theme.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
+

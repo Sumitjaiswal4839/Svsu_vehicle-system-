@@ -10,62 +10,30 @@ import {
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as FileSystem from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { Clock, ShieldCheck, QrCode, Download, MapPin } from 'lucide-react-native';
-import QRScannerModal from '@/components/QRScannerModal';
-import { api, ApiError } from '@/lib/api';
-import { API_BASE_URL, GATE_QR_ENTRY, GATE_QR_EXIT } from '@/lib/config';
+import { API_BASE_URL } from '@/lib/config';
 import { theme } from '@/lib/theme';
 import { useProfile } from '@/lib/useProfile';
 
-export default function GatePassScreen() {
-  const { profile, loading, reload } = useProfile();
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [processing, setProcessing] = useState(false);
+export default function MyQRScreen() {
+  const { profile, loading } = useProfile();
   const [downloading, setDownloading] = useState(false);
   const qrRef = useRef<any>(null);
-
-  const handleScanSuccess = async (decodedText: string) => {
-    setScannerOpen(false);
-    if (decodedText !== GATE_QR_ENTRY && decodedText !== GATE_QR_EXIT) {
-      Alert.alert('Invalid QR', 'Please scan the official SVSU Gate QR.');
-      return;
-    }
-    if (!profile) return;
-
-    setProcessing(true);
-    const isEntry = decodedText === GATE_QR_ENTRY;
-    try {
-      await api.post(isEntry ? '/api/entry' : '/api/exit', {
-        profileId: profile.id,
-        vehicleNo: profile.vehicleNo,
-      });
-      Alert.alert('Success', isEntry ? 'Entry Registered Successfully!' : 'Exit Registered Successfully!');
-      await reload();
-    } catch (e) {
-      const message = e instanceof ApiError ? e.message : 'Connection error';
-      Alert.alert('Action Failed', message);
-    } finally {
-      setProcessing(false);
-    }
-  };
 
   const downloadQR = () => {
     if (!qrRef.current) return;
     setDownloading(true);
     qrRef.current.toDataURL(async (base64: string) => {
       try {
+        // @ts-ignore
         const fileUri = `${FileSystem.cacheDirectory}GatePass_${profile?.rollNo || 'qr'}.png`;
         await FileSystem.writeAsStringAsync(fileUri, base64, {
+          // @ts-ignore
           encoding: FileSystem.EncodingType.Base64,
         });
 
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status === 'granted') {
-          await MediaLibrary.saveToLibraryAsync(fileUri);
-          Alert.alert('Saved', 'Gate Pass QR saved to your photos.');
-        } else if (await Sharing.isAvailableAsync()) {
+        if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri);
         } else {
           Alert.alert('Saved', `QR saved at ${fileUri}`);
@@ -81,9 +49,9 @@ export default function GatePassScreen() {
   if (loading || !profile) {
     return (
       <View style={styles.loadingScreen}>
-        <ShieldCheck size={48} color={theme.accent} />
-        <ActivityIndicator color={theme.accent} style={{ marginTop: 16 }} />
-        <Text style={styles.loadingText}>Verifying Security Access...</Text>
+        <ShieldCheck size={36} color={theme.accent} />
+        <ActivityIndicator color={theme.accent} style={{ marginTop: 12 }} />
+        <Text style={styles.loadingText}>Loading Gate Pass...</Text>
       </View>
     );
   }
@@ -92,27 +60,19 @@ export default function GatePassScreen() {
 
   return (
     <View style={styles.container}>
-      <QRScannerModal isOpen={scannerOpen} onClose={() => setScannerOpen(false)} onScanSuccess={handleScanSuccess} />
-
-      {processing && (
-        <View style={styles.processingOverlay}>
-          <ActivityIndicator color={theme.accent} size="large" />
-          <Text style={styles.processingText}>Processing Entry...</Text>
-        </View>
-      )}
-
       <ScrollView contentContainerStyle={styles.scroll}>
+        {/* Digital Gate Pass Card - Eye-Friendly Sleek Obsidian Theme */}
         <View style={styles.qrCard}>
-          <View style={styles.qrCardHeader}>
-            <QrCode size={20} color="#fff" />
-            <Text style={styles.qrCardHeaderText}>Digital Gate Pass</Text>
+          <View style={styles.badgePill}>
+            <ShieldCheck size={12} color="#60a5fa" />
+            <Text style={styles.badgePillText}>Digital Gate Pass</Text>
           </View>
 
-          <TouchableOpacity style={styles.qrWrap} onPress={downloadQR} disabled={downloading}>
+          <TouchableOpacity style={styles.qrWrap} onPress={downloadQR} disabled={downloading} activeOpacity={0.85}>
             {downloading ? (
               <ActivityIndicator color={theme.accent} />
             ) : (
-              <QRCode value={qrValue} size={180} ecl="H" getRef={(ref) => (qrRef.current = ref)} />
+              <QRCode value={qrValue} size={150} ecl="H" getRef={(ref) => (qrRef.current = ref)} />
             )}
           </TouchableOpacity>
 
@@ -129,41 +89,34 @@ export default function GatePassScreen() {
             </View>
           </View>
 
-          <TouchableOpacity style={styles.downloadHint} onPress={downloadQR} disabled={downloading}>
-            <Download size={14} color="rgba(255,255,255,0.8)" />
-            <Text style={styles.downloadHintText}>Tap QR or here to save</Text>
+          <TouchableOpacity style={styles.downloadHint} onPress={downloadQR} disabled={downloading} activeOpacity={0.7}>
+            <Download size={12} color={theme.textMuted} />
+            <Text style={styles.downloadHintText}>Tap QR to download gate pass</Text>
           </TouchableOpacity>
         </View>
 
+        {/* Stats Row */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <View style={styles.statIcon}>
-              <MapPin size={16} color={theme.accent} />
+              <MapPin size={14} color="#60a5fa" />
             </View>
-            <Text style={styles.statLabel}>Last Entry</Text>
-            <Text style={styles.statValue}>
+            <Text style={styles.statLabel}>Last Location</Text>
+            <Text style={styles.statValue} numberOfLines={1}>
               {profile.entries?.[0]
-                ? new Date(profile.entries[0].entryTime).toLocaleDateString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                  })
-                : 'No entries'}
+                ? (profile.entries[0].buildingCode || profile.entries[0].buildingName || 'Main Gate')
+                : 'No visits'}
             </Text>
           </View>
+
           <View style={styles.statCard}>
             <View style={styles.statIcon}>
-              <Clock size={16} color={theme.accent} />
+              <Clock size={14} color="#60a5fa" />
             </View>
             <Text style={styles.statLabel}>Total Entries</Text>
             <Text style={styles.statValue}>{profile.entries?.length ?? 0} visits</Text>
           </View>
         </View>
-
-        {/* Scan floating button (Moved to the tab for native feel, though usually it's in the tab bar. We'll add a prominent button here) */}
-        <TouchableOpacity style={styles.scanBtnMain} onPress={() => setScannerOpen(true)}>
-          <QrCode size={24} color="#fff" />
-          <Text style={styles.scanBtnText}>Scan Gate QR</Text>
-        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -172,71 +125,125 @@ export default function GatePassScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
   loadingScreen: { flex: 1, backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { color: theme.textMuted, fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5, marginTop: 16 },
-  processingOverlay: {
-    position: 'absolute',
-    top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 100,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  processingText: { color: '#fff', fontWeight: '900', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginTop: 14 },
-  scroll: { padding: 20, paddingTop: 40, paddingBottom: 40 },
+  loadingText: { color: theme.textMuted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, marginTop: 12 },
+  scroll: { padding: 18, paddingTop: 30, paddingBottom: 30 },
   qrCard: {
-    backgroundColor: theme.accent,
-    borderRadius: 32,
-    padding: 30,
+    backgroundColor: '#141418',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#27272a',
+    padding: 20,
     alignItems: 'center',
-    shadowColor: theme.accent,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 4,
   },
-  qrCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 26 },
-  qrCardHeaderText: { color: '#fff', fontSize: 14, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1.5 },
-  qrWrap: { backgroundColor: '#fff', padding: 22, borderRadius: 24, marginBottom: 26 },
-  qrName: { color: '#fff', fontSize: 22, fontWeight: '900', textTransform: 'uppercase' },
-  qrRoll: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '800', letterSpacing: 1, marginTop: 4, marginBottom: 22 },
+  badgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.25)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 16,
+  },
+  badgePillText: {
+    color: '#93c5fd',
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  qrWrap: {
+    backgroundColor: '#ffffff',
+    padding: 12,
+    borderRadius: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  qrName: {
+    color: '#fafafa',
+    fontSize: 16,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.2,
+  },
+  qrRoll: {
+    color: '#a1a1aa',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginTop: 3,
+    marginBottom: 14,
+  },
   statusRow: {
     width: '100%',
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    borderRadius: 18,
-    padding: 14,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.06)',
   },
-  statusLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pulseDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.success },
-  statusText: { color: 'rgba(255,255,255,0.7)', fontSize: 9, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
-  vehicleBadge: { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  vehicleBadgeText: { color: theme.accent, fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
-  downloadHint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 20 },
-  downloadHintText: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700' },
-  statsRow: { flexDirection: 'row', gap: 14, marginTop: 26 },
-  statCard: { flex: 1, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 24, padding: 20, alignItems: 'center', gap: 8 },
-  statIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: theme.accentSoft, alignItems: 'center', justifyContent: 'center' },
-  statLabel: { color: theme.textMuted, fontSize: 10, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
-  statValue: { color: theme.text, fontSize: 15, fontWeight: '900' },
-  scanBtnMain: {
-    backgroundColor: theme.accent,
+  statusLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pulseDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.success },
+  statusText: { color: '#a1a1aa', fontSize: 9, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  vehicleBadge: {
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.3)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  vehicleBadgeText: {
+    color: '#60a5fa',
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  downloadHint: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
+    marginTop: 12,
+  },
+  downloadHintText: {
+    color: theme.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  statsRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
+  statCard: {
+    flex: 1,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    gap: 5,
+  },
+  statIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: 18,
-    borderRadius: 20,
-    marginTop: 26,
-    gap: 10,
   },
-  scanBtnText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
+  statLabel: { color: theme.textMuted, fontSize: 9, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  statValue: { color: theme.text, fontSize: 12, fontWeight: '800' },
 });

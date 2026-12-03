@@ -4,6 +4,16 @@ export interface EntryRecord {
   exitTime: string | null;
   vehicleNo: string | null;
   isTemporary: boolean;
+  buildingId?: string | null;
+  buildingName?: string | null;
+  buildingCode?: string | null;
+  building?: {
+    id?: string;
+    code: string;
+    name: string;
+  } | null;
+  location?: string | null;
+  type?: 'building' | 'gate';
 }
 
 export interface StudentProfile {
@@ -24,6 +34,7 @@ export interface StudentProfile {
   createdAt: string;
   updatedAt: string;
   entries: EntryRecord[];
+  secureQR?: string;
 }
 
 export interface RegisterFormData {

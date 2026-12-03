@@ -3,12 +3,25 @@ import type { NextRequest } from 'next/server';
 import { jwtVerify, SignJWT } from 'jose';
 
 import { JWT_SECRET } from '@/lib/jwt';
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const authToken = request.cookies.get('auth_token')?.value;
   const studentToken = request.cookies.get('student_token')?.value;
   const refreshToken = request.cookies.get('refresh_token')?.value;
 
   const { pathname } = request.nextUrl;
+
+  // Handle CORS preflight for all /api routes
+  if (request.method === 'OPTIONS' && pathname.startsWith('/api')) {
+    const origin = request.headers.get('origin');
+    const response = new NextResponse(null, { status: 200 });
+    if (origin && (origin.includes('localhost') || origin.includes('192.168') || origin.includes('172.'))) {
+      response.headers.set('Access-Control-Allow-Origin', origin);
+      response.headers.set('Access-Control-Allow-Credentials', 'true');
+      response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cookie, X-Mobile-Client');
+    }
+    return response;
+  }
 
   // Paths that require authentication
   const protectedPaths = ['/admin', '/entry', '/exit', '/api/entry', '/api/exit', '/api/dashboard'];
@@ -63,7 +76,20 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+
+  // Add basic CORS headers for Expo web development
+  if (pathname.startsWith('/api')) {
+    const origin = request.headers.get('origin');
+    if (origin && (origin.includes('localhost') || origin.includes('192.168') || origin.includes('172.'))) {
+      response.headers.set('Access-Control-Allow-Origin', origin);
+      response.headers.set('Access-Control-Allow-Credentials', 'true');
+      response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, Cookie, X-Mobile-Client');
+    }
+  }
+
+  return response;
 }
 
 export const config = {
