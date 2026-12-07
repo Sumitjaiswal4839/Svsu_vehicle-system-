@@ -2,9 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ShieldCheck, Zap } from 'lucide-react-native';
-import { api } from '@/lib/api';
-import { setSessionActive, getOnboardingCompleted, bypassAuthForTestMode } from '@/lib/auth';
-import { isTestModeEnabled } from '@/lib/testMode';
+import { api, ApiError } from '@/lib/api';
+import {
+  setSessionActive,
+  getSessionActive,
+  getAccessToken,
+  getOnboardingCompleted,
+  bypassAuthForTestMode,
+} from '@/lib/auth';
+import { isTestModeEnabled, TEST_MODE_AVAILABLE } from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
 export default function SplashGate() {
@@ -43,9 +49,19 @@ export default function SplashGate() {
         if (inTest) {
           await bypassAuthForTestMode();
           router.replace('/(tabs)');
-        } else {
+        } else if (e instanceof ApiError && e.status === 401) {
           await setSessionActive(false);
           router.replace('/login');
+        } else {
+          const [hasSession, hasToken] = await Promise.all([
+            getSessionActive(),
+            getAccessToken(),
+          ]);
+          if (hasSession && hasToken) {
+            router.replace('/(tabs)');
+          } else {
+            router.replace('/login');
+          }
         }
       }
     };
@@ -65,7 +81,7 @@ export default function SplashGate() {
       <ActivityIndicator color={theme.accent} style={{ marginTop: 20 }} />
       <Text style={styles.text}>Verifying Security Access...</Text>
 
-      {showManualBypass && (
+      {__DEV__ && TEST_MODE_AVAILABLE && showManualBypass && (
         <TouchableOpacity style={styles.bypassBtn} onPress={handleInstantBypass}>
           <Zap size={16} color="#000" />
           <Text style={styles.bypassBtnText}>Tap to Skip / Test Mode Bypass</Text>

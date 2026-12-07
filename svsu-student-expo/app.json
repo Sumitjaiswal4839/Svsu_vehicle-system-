@@ -1,9 +1,9 @@
 {
   "expo": {
     "name": "SVSU Gate Pass",
-    "slug": "svsu-gate-pass-student",
+    "slug": "svsu-campus-control-centers",
     "scheme": "svsugatepass",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -23,12 +23,11 @@
       "package": "com.svsu.gatepass.student",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0a0a0c"
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
       ]
     },
     "plugins": [
@@ -37,7 +36,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "SVSU Gate Pass needs camera access to capture verification photos and scan the gate QR code."
+          "cameraPermission": "SVSU Gate Pass needs camera access to capture verification photos and scan the gate QR code.",
+          "microphonePermission": false
         }
       ],
       [
@@ -65,9 +65,12 @@
       ],
       "expo-status-bar"
     ],
-
     "extra": {
-      "apiBaseUrl": "https://svsu-vehicle-info.vercel.app"
-    }
+      "apiBaseUrl": "https://svsu-vehicle-info.vercel.app",
+      "eas": {
+        "projectId": "75a0052f-8512-4ffd-b606-1f4edb9daae3"
+      }
+    },
+    "owner": "sumitjai7827s-team"
   }
 }

@@ -23,20 +23,20 @@ export function validatePassword(password: string): { valid: boolean; message?: 
   if (password.length < 12) {
     return { valid: false, message: 'Password must be at least 12 characters long' };
   }
-  if (password.length > 25) {
-    return { valid: false, message: 'Password cannot exceed 25 characters' };
+  if (password.length > 64) {
+    return { valid: false, message: 'Password cannot exceed 64 characters' };
   }
-  
-  const hasAlphabet = /[a-zA-Z]/.test(password);
-  const hasNumber = /\d/.test(password);
-  const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
-
-  if (!hasAlphabet || !hasNumber || !hasSpecial) {
-    return { 
-      valid: false, 
-      message: 'Password must contain at least one alphabet, one number, and one special character' 
-    };
+  if (!/[A-Z]/.test(password)) {
+    return { valid: false, message: 'Password must contain an uppercase letter' };
   }
-
+  if (!/[a-z]/.test(password)) {
+    return { valid: false, message: 'Password must contain a lowercase letter' };
+  }
+  if (!/\d/.test(password)) {
+    return { valid: false, message: 'Password must contain a number' };
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return { valid: false, message: 'Password must contain a special character' };
+  }
   return { valid: true };
 }

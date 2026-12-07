@@ -17,7 +17,7 @@ import MathCaptcha from '@/components/MathCaptcha';
 import PrimaryButton from '@/components/PrimaryButton';
 import { api, ApiError } from '@/lib/api';
 import { setAccessToken, setSessionActive, bypassAuthForTestMode } from '@/lib/auth';
-import { setTestMode } from '@/lib/testMode';
+import { setTestMode, TEST_MODE_AVAILABLE } from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
 export default function LoginScreen() {
@@ -68,9 +68,11 @@ export default function LoginScreen() {
   };
 
   const handleFillDemoCredentials = async () => {
+    if (!TEST_MODE_AVAILABLE) return;
+    const { DEMO_CREDENTIALS } = require('@/lib/demoData') as typeof import('@/lib/demoData');
     await setTestMode(true);
-    setRollNo('21001015099');
-    setPassword('svsu@demo123');
+    setRollNo(DEMO_CREDENTIALS.rollNo);
+    setPassword(DEMO_CREDENTIALS.password);
     setAutoCaptcha(true);
     setCaptchaOk(true);
   };
@@ -91,7 +93,7 @@ export default function LoginScreen() {
           </View>
 
           {/* Test Mode Developer Bypass Banner */}
-          <View style={styles.testModeCard}>
+          {__DEV__ && TEST_MODE_AVAILABLE && <View style={styles.testModeCard}>
             <View style={styles.testModeHeader}>
               <View style={styles.testBadge}>
                 <Sparkles size={14} color="#000" />
@@ -118,7 +120,7 @@ export default function LoginScreen() {
             >
               <Text style={styles.demoFillText}>Auto-Fill Demo Credentials & Captcha</Text>
             </TouchableOpacity>
-          </View>
+          </View>}
 
           <View style={{ gap: 20 }}>
             <FormField

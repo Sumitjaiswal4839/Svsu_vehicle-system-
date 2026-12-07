@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Camera, Bell, CheckCircle2, ArrowRight, ShieldCheck } from 'lucide-react-native';
+import { Camera, Bell, ArrowRight, ShieldCheck } from 'lucide-react-native';
 import { useCameraPermissions } from 'expo-camera';
 import { requestNotificationPermission } from '@/lib/notifications';
 import { theme } from '@/lib/theme';

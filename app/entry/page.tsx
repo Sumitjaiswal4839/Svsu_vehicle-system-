@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { 
   Shield, 
   Car, 
@@ -11,7 +11,6 @@ import {
   CheckCircle2, 
   ArrowLeft, 
   Loader2,
-  AlertCircle,
   Scan
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,17 +18,17 @@ import { toast } from 'sonner';
 function EntryFormInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const profileId = searchParams.get('p');
-  const vehicleNoParam = searchParams.get('v');
+  const qrCodeString = searchParams.get('qr');
+  const legacyProfileId = searchParams.get('p');
 
-  const [loading, setLoading] = useState(!!profileId);
+  const [loading, setLoading] = useState(!!qrCodeString);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [profileData, setProfileData] = useState<any>(null);
 
   // Auto-Entry Logic for Students with QR
   useEffect(() => {
-    if (profileId) {
+    if (qrCodeString) {
       const autoRegister = async () => {
         try {
           const idempotencyKey = crypto.randomUUID();
@@ -39,7 +38,7 @@ function EntryFormInner() {
               'Content-Type': 'application/json',
               'Idempotency-Key': idempotencyKey 
             },
-            body: JSON.stringify({ profileId }),
+            body: JSON.stringify({ qrCodeString }),
           });
           const data = await response.json();
           if (response.ok) {
@@ -64,7 +63,7 @@ function EntryFormInner() {
       };
       autoRegister();
     }
-  }, [profileId, router]);
+  }, [qrCodeString, router]);
 
   if (success && profileData) {
     return (
@@ -143,7 +142,11 @@ function EntryFormInner() {
 
             <div className="text-center py-10 border-2 border-dashed border-border rounded-3xl">
                <p className="text-neutral-600 text-sm font-bold uppercase tracking-widest mb-2">QR Scan Required</p>
-               <p className="text-neutral-500 text-xs px-10">Manual entry is disabled. Please scan the gate QR code or show your Student Pass to the guard.</p>
+               <p className="text-neutral-500 text-xs px-10">
+                 {legacyProfileId
+                   ? 'This is an old pass link. Ask the student to open the app and show their current QR code.'
+                   : 'Manual entry is disabled. Please scan the gate QR code or show your current Student Pass to the guard.'}
+               </p>
                <Link href="/admin" className="mt-6 inline-flex items-center gap-2 px-6 py-3 bg-neutral-800 hover:bg-neutral-700 rounded-xl text-sm font-bold transition-all">
                   <Scan className="w-4 h-4" />
                   Open Scanner

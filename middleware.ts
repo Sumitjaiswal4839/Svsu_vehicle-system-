@@ -24,7 +24,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Paths that require authentication
-  const protectedPaths = ['/admin', '/entry', '/exit', '/api/entry', '/api/exit', '/api/dashboard'];
+  const protectedPaths = ['/admin', '/otp-desk', '/entry', '/exit', '/api/entry', '/api/exit', '/api/dashboard', '/api/guard'];
   const isProtected = protectedPaths.some(path => pathname.startsWith(path));
 
   if (isProtected) {

@@ -10,7 +10,17 @@ export async function logAudit({
   metadata = {} 
 }: { 
   userId?: string;
-  action: 'LOGIN' | 'ENTRY_AUTH' | 'EXIT_AUTH' | 'VISITOR_ADD' | 'VISITOR_EXIT' | 'ADMIN_UNLOCK' | 'LOGOUT'; 
+  action:
+    | 'LOGIN'
+    | 'ENTRY_AUTH'
+    | 'EXIT_AUTH'
+    | 'VISITOR_ADD'
+    | 'VISITOR_EXIT'
+    | 'ADMIN_UNLOCK'
+    | 'LOGOUT'
+    | 'OTP_APPROVED'
+    | 'OTP_REJECTED'
+    | 'STUDENT_PASSWORD_RESET';
   resource?: string; 
   metadata?: any;
 }) {

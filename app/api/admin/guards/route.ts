@@ -1,23 +1,24 @@
 import { logger } from '@/lib/logger';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-import { JWT_SECRET } from '@/lib/jwt';
+import { verifyActiveSession } from '@/lib/auth';
+import bcrypt from 'bcryptjs';
+
+async function requireAdmin(request: Request) {
+  const session = await verifyActiveSession(request);
+  if (!session.isValid) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (session.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+  }
+  return null;
+}
 
 export async function GET(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('admin_token')?.value;
-    if (!token) {
-
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    if (payload.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+    const authError = await requireAdmin(request);
+    if (authError) return authError;
 
     const guards = await (prisma as any).user.findMany({
       where: { role: 'GUARD' },
@@ -38,17 +39,8 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('admin_token')?.value;
-    if (!token) {
-
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    if (payload.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+    const authError = await requireAdmin(request);
+    if (authError) return authError;
 
     const { guardId, isAuthorized, buildingId } = await request.json();
     
@@ -60,27 +52,16 @@ export async function PATCH(request: Request) {
       }
     });
 
-
-
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json({ error: 'Operation failed' }, { status: 500 });
   }
 }
-import bcrypt from 'bcryptjs';
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('admin_token')?.value;
-    if (!token) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    if (payload.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
-    }
+    const authError = await requireAdmin(request);
+    if (authError) return authError;
 
     const { username, password, buildingId } = await request.json();
 

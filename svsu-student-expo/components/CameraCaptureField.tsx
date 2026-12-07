@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { Camera, RotateCcw, ImagePlus } from 'lucide-react-native';
 import { theme } from '@/lib/theme';
 
@@ -13,10 +14,6 @@ interface Props {
   aspectRatio?: number;
 }
 
-// Compresses via ImagePicker's built-in quality param and returns a
-// `data:image/jpeg;base64,...` URI — the exact shape the backend's
-// /api/profile and /api/entry routes expect (they check `startsWith('data:image')`
-// before uploading to Supabase Storage via lib/supabase.ts's uploadPhoto()).
 export default function CameraCaptureField({
   label,
   facing = 'back',
@@ -27,9 +24,21 @@ export default function CameraCaptureField({
 }: Props) {
   const [busy, setBusy] = useState(false);
 
-  const toDataUri = (asset: ImagePicker.ImagePickerAsset) => {
-    const mime = asset.mimeType || 'image/jpeg';
-    return `data:${mime};base64,${asset.base64}`;
+  const toDataUri = async (asset: ImagePicker.ImagePickerAsset) => {
+    const maxDimension = 1200;
+    const scale = Math.min(1, maxDimension / Math.max(asset.width, asset.height));
+    const actions = scale < 1
+      ? [{ resize: { width: Math.round(asset.width * scale), height: Math.round(asset.height * scale) } }]
+      : [];
+    const compressed = await ImageManipulator.manipulateAsync(asset.uri, actions, {
+      compress: 0.62,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    });
+    if (!compressed.base64) {
+      throw new Error('Could not encode the captured photo.');
+    }
+    return `data:image/jpeg;base64,${compressed.base64}`;
   };
 
   const captureFromCamera = async () => {
@@ -42,12 +51,10 @@ export default function CameraCaptureField({
     try {
       const result = await ImagePicker.launchCameraAsync({
         cameraType: facing === 'front' ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
-        base64: true,
-        quality: 0.6,
         allowsEditing: false,
       });
       if (!result.canceled && result.assets?.[0]) {
-        onCapture(toDataUri(result.assets[0]));
+        onCapture(await toDataUri(result.assets[0]));
       }
     } catch (e) {
       Alert.alert('Error', 'Could not open camera. Please try again.');
@@ -65,12 +72,10 @@ export default function CameraCaptureField({
     setBusy(true);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        base64: true,
-        quality: 0.6,
         allowsEditing: false,
       });
       if (!result.canceled && result.assets?.[0]) {
-        onCapture(toDataUri(result.assets[0]));
+        onCapture(await toDataUri(result.assets[0]));
       }
     } catch (e) {
       Alert.alert('Error', 'Could not open gallery. Please try again.');

@@ -40,4 +40,12 @@ The SVSU Vehicle Security System is a high-performance, QR-based ecosystem desig
 - **A11y**: Full ARIA accessibility support for mobile-first security operations.
 
 ---
+
+## 🔒 Security Hardening & Guard OTP Desk (Dec 2026)
+- **Guard-Verified OTP Desk (`/otp-desk`)**: New student registrations and password resets issue encrypted 6-digit OTPs that remain locked until an authorized guard or admin inspects the student's details/photos and approves the request in the PWA.
+- **Session Revocation**: All 5 admin API routes use `verifyActiveSession` (immediate logout revocation), and password resets revoke all prior student `Session` records in PostgreSQL.
+- **Unified Auth & Rate Limits**: Enforces a unified 12–64 character password policy across web and mobile, with rate limiting on login (IP + roll number), registration, password reset (IP + roll number), OTP endpoints, and student scans.
+- **Mobile Privacy & Transport Controls**: Blocks screenshots/screen recordings on document screens via `expo-screen-capture`, limits Android permissions to camera and images (`microphonePermission: false`), enforces HTTPS in production builds, and preserves sessions across transient network errors (`401`-only logout).
+
+---
 **Engineered for Scale, Security & Speed by Antigravity AI**

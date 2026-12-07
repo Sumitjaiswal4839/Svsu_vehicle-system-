@@ -4,6 +4,11 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
@@ -19,4 +24,37 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - run: npx tsc --noEmit
       - run: npx eslint . --max-warnings 0
-        continue-on-error: true
+      - run: npm test
+      - run: npm run build
+
+  mobile-typecheck-and-release-guards:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: svsu-student-expo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: svsu-student-expo/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Verify production release safety guards
+        run: |
+          node -e "
+            const fs = require('fs');
+            const testModeProd = fs.readFileSync('lib/testMode.production.ts', 'utf8');
+            if (!testModeProd.includes('TEST_MODE_AVAILABLE = false')) {
+              throw new Error('TEST_MODE_AVAILABLE must be false in lib/testMode.production.ts');
+            }
+            const demoProd = fs.readFileSync('lib/demoData.production.ts', 'utf8');
+            if (!demoProd.includes(\"rollNo: ''\") || !demoProd.includes(\"password: ''\")) {
+              throw new Error('DEMO_CREDENTIALS must be empty in lib/demoData.production.ts');
+            }
+            const config = fs.readFileSync('lib/config.ts', 'utf8');
+            if (!config.includes('!__DEV__') || !config.includes('https:')) {
+              throw new Error('lib/config.ts must enforce HTTPS in non-dev builds');
+            }
+          "

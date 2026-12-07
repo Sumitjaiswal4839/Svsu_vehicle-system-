@@ -8,14 +8,69 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Camera, ScanLine, ShieldCheck, Zap, Navigation, MapPin } from 'lucide-react-native';
+import { Camera, ScanLine, ShieldCheck, Zap, Navigation } from 'lucide-react-native';
 import QRScannerModal from '@/components/QRScannerModal';
 import SuccessTickModal from '@/components/SuccessTickModal';
 import { api, ApiError } from '@/lib/api';
 import { GATE_QR_ENTRY, GATE_QR_EXIT } from '@/lib/config';
+import { sendLocalNotification } from '@/lib/notifications';
 import { theme } from '@/lib/theme';
 import { useProfile } from '@/lib/useProfile';
 import { BUILDING_MAP } from '@/lib/buildingLogic';
+import { TEST_MODE_AVAILABLE } from '@/lib/testMode';
+
+type CustomBuildingInfo = {
+  id: string;
+  code: string;
+  name: string;
+  location?: string;
+};
+
+const EXTRA_SCAN_BUILDINGS: Record<string, { code: string; name: string }> = {
+  MAIN_GATE: { code: 'MAIN GATE', name: 'Campus Main Gate (North)' },
+  'MAIN GATE': { code: 'MAIN GATE', name: 'Campus Main Gate (North)' },
+  'GATE-1': { code: 'MAIN GATE', name: 'Campus Main Gate (North)' },
+  'GATE 1': { code: 'MAIN GATE', name: 'Campus Main Gate (North)' },
+  SB01: { code: 'SB01', name: 'Skill Building 1' },
+};
+
+function extractCodeFromScannedPayload(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return '';
+
+  // Support QR URLs like https://.../entry?qr=SVSU_GATE_ENTRY or ?code=...
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      const paramCode =
+        url.searchParams.get('qr') ||
+        url.searchParams.get('code') ||
+        url.searchParams.get('building');
+      if (paramCode) return paramCode.trim();
+    } catch {
+      // Fall through to raw value
+    }
+  }
+
+  // Support JSON payloads like {"code":"SVSU_GATE_ENTRY"}
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      const jsonCode = parsed.code ?? parsed.qr ?? parsed.buildingCode;
+      if (typeof jsonCode === 'string' && jsonCode.trim()) {
+        return jsonCode.trim();
+      }
+    } catch {
+      // Fall through to raw value
+    }
+  }
+
+  return trimmed;
+}
+
+function isSignedStudentPassQr(value: string): boolean {
+  return value.startsWith('eyJ') && value.length > 40;
+}
 
 export default function ScanScreen() {
   const { profile, loading, reload } = useProfile();
@@ -33,18 +88,36 @@ export default function ScanScreen() {
 
   const handleScanSuccess = async (
     decodedText: string,
-    customBuilding?: { id: string; code: string; name: string; location?: string }
+    customBuilding?: CustomBuildingInfo
   ) => {
     setScannerOpen(false);
-    if (!profile) return;
+    // Allow Android native Modal window to finish closing before presenting alerts or modals
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const normalizedText = extractCodeFromScannedPayload(decodedText);
+    if (!normalizedText) {
+      Alert.alert('Invalid QR Code', 'No readable data was found in this QR code.');
+      return;
+    }
+
+    if (isSignedStudentPassQr(normalizedText)) {
+      Alert.alert(
+        'Student Pass QR Scanned',
+        'This is your personal Student Gate Pass. Show it to the gate guard, or scan the Gate Entry / Exit QR sign.'
+      );
+      return;
+    }
 
     // Resolve location and entry/exit type
     let isEntry = true;
     let buildingInfo = customBuilding;
 
-    if (decodedText.toLowerCase() === GATE_QR_EXIT.toLowerCase()) {
+    if (normalizedText.toLowerCase() === GATE_QR_EXIT.toLowerCase()) {
       isEntry = false;
-    } else if (decodedText.toLowerCase() === GATE_QR_ENTRY.toLowerCase()) {
+    } else if (
+      normalizedText.toLowerCase() === GATE_QR_ENTRY.toLowerCase() ||
+      normalizedText.toLowerCase() === 'main gate'
+    ) {
       isEntry = true;
       buildingInfo = buildingInfo || {
         id: 'Gate-1',
@@ -53,10 +126,11 @@ export default function ScanScreen() {
         location: 'Perimeter Vehicle & Security Checkpoint',
       };
     } else if (!buildingInfo) {
-      const buildingCode = decodedText.match(/^SVSU_BUILDING_(.+)$/i)?.[1];
-      const building = BUILDING_MAP.find(
-        (item) => item.code.toLowerCase() === buildingCode?.toLowerCase()
-      );
+      const buildingCode = normalizedText.match(/^SVSU_BUILDING_(.+)$/i)?.[1]?.trim() || '';
+      const mappedExtra = EXTRA_SCAN_BUILDINGS[buildingCode.toUpperCase()];
+      const building =
+        mappedExtra ||
+        BUILDING_MAP.find((item) => item.code.toLowerCase() === buildingCode.toLowerCase());
       if (!building) {
         Alert.alert('Unrecognized QR code', 'Scan a valid SVSU gate or building QR code.');
         return;
@@ -70,21 +144,34 @@ export default function ScanScreen() {
 
     setProcessing(true);
     try {
-      await api.post('/api/student/scans', {
+      const scanResponse = await api.post<{
+        message?: string;
+        entry?: { building?: { name?: string } | null };
+      }>('/api/student/scans', {
         action: isEntry ? 'ENTRY' : 'EXIT',
         buildingCode: buildingInfo?.code || buildingInfo?.id,
       });
 
-      // Reload fresh data
-      await reload();
+      const scanTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const resolvedLocation =
+        scanResponse?.entry?.building?.name ||
+        buildingInfo?.name ||
+        (isEntry ? 'Campus Check-In' : 'Campus Check-Out');
 
-      // Trigger Paytm / Google Pay style celebration overlay
       setSuccessInfo({
         visible: true,
         type: isEntry ? 'entry' : 'exit',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        locationName: buildingInfo?.name || (isEntry ? 'Campus Check-In' : 'Campus Check-Out'),
+        timestamp: scanTime,
+        locationName: resolvedLocation,
       });
+
+      void sendLocalNotification(
+        isEntry ? 'Campus Entry Verified' : 'Campus Exit Verified',
+        `${resolvedLocation} • ${scanTime}`
+      );
+
+      // Refresh profile in the background so celebration & notification appear immediately
+      void reload();
     } catch (e) {
       const message = e instanceof ApiError ? e.message : 'Connection error occurred';
       Alert.alert('Scan Failed', message);
@@ -108,7 +195,7 @@ export default function ScanScreen() {
         visible={successInfo.visible}
         onClose={() => setSuccessInfo((s) => ({ ...s, visible: false }))}
         type={successInfo.type}
-        studentName={profile?.name || 'Aarav Sharma'}
+        studentName={profile?.name || 'Student'}
         rollNo={profile?.rollNo}
         vehicleNo={profile?.vehicleNo}
         timestamp={successInfo.timestamp}
@@ -153,7 +240,7 @@ export default function ScanScreen() {
             </View>
           </View>
           <View style={styles.vehiclePill}>
-            <Text style={styles.vehiclePillText}>{profile?.vehicleNo || 'HR 26 BR 9999'}</Text>
+            <Text style={styles.vehiclePillText}>{profile?.vehicleNo || 'No vehicle registered'}</Text>
           </View>
         </View>
 
@@ -182,64 +269,65 @@ export default function ScanScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Test Mode Quick Building Selectors */}
-        <View style={styles.testSection}>
-          <Text style={styles.testSectionTitle}>⚡ 1-Tap Simulation (Test Different Buildings)</Text>
-          <View style={styles.testBtnGrid}>
-            <TouchableOpacity
-              style={styles.testBtn}
-              onPress={() =>
-                handleScanSuccess('SVSU_BUILDING_2E', {
-                  id: '2E',
-                  code: '2E',
-                  name: 'Building 2 East',
-                  location: 'Engineering & Technology Wing',
-                })
-              }
-            >
-              <Zap size={13} color="#000" />
-              <Text style={styles.testBtnText}>🏢 Building 2E</Text>
-            </TouchableOpacity>
+        {__DEV__ && TEST_MODE_AVAILABLE && (
+          <View style={styles.testSection}>
+            <Text style={styles.testSectionTitle}>⚡ 1-Tap Simulation (Test Different Buildings)</Text>
+            <View style={styles.testBtnGrid}>
+              <TouchableOpacity
+                style={styles.testBtn}
+                onPress={() =>
+                  handleScanSuccess('SVSU_BUILDING_2E', {
+                    id: '2E',
+                    code: '2E',
+                    name: 'Building 2 East',
+                    location: 'Engineering & Technology Wing',
+                  })
+                }
+              >
+                <Zap size={13} color="#000" />
+                <Text style={styles.testBtnText}>🏢 Building 2E</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.testBtn}
-              onPress={() =>
-                handleScanSuccess('SVSU_BUILDING_LIBRARY', {
-                  id: 'Library',
-                  code: 'LIBRARY',
-                  name: 'Central Library',
-                  location: 'Reading Hall A',
-                })
-              }
-            >
-              <Zap size={13} color="#000" />
-              <Text style={styles.testBtnText}>📚 Library</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.testBtn}
+                onPress={() =>
+                  handleScanSuccess('SVSU_BUILDING_LIBRARY', {
+                    id: 'Library',
+                    code: 'LIBRARY',
+                    name: 'Central Library',
+                    location: 'Reading Hall A',
+                  })
+                }
+              >
+                <Zap size={13} color="#000" />
+                <Text style={styles.testBtnText}>📚 Library</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.testBtn}
-              onPress={() =>
-                handleScanSuccess('SVSU_GATE_ENTRY', {
-                  id: 'Gate-1',
-                  code: 'MAIN GATE',
-                  name: 'Campus Main Gate (North)',
-                  location: 'Sector 22 Perimeter Access',
-                })
-              }
-            >
-              <Zap size={13} color="#000" />
-              <Text style={styles.testBtnText}>🚪 Main Gate</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.testBtn}
+                onPress={() =>
+                  handleScanSuccess('SVSU_GATE_ENTRY', {
+                    id: 'Gate-1',
+                    code: 'MAIN GATE',
+                    name: 'Campus Main Gate (North)',
+                    location: 'Sector 22 Perimeter Access',
+                  })
+                }
+              >
+                <Zap size={13} color="#000" />
+                <Text style={styles.testBtnText}>🚪 Main Gate</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.testBtn, { backgroundColor: '#ef4444' }]}
-              onPress={() => handleScanSuccess(GATE_QR_EXIT)}
-            >
-              <Zap size={13} color="#fff" />
-              <Text style={[styles.testBtnText, { color: '#fff' }]}>🔴 Check-Out</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.testBtn, { backgroundColor: '#ef4444' }]}
+                onPress={() => handleScanSuccess(GATE_QR_EXIT)}
+              >
+                <Zap size={13} color="#fff" />
+                <Text style={[styles.testBtnText, { color: '#fff' }]}>🔴 Check-Out</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Security Info Card */}
         <View style={styles.infoCard}>

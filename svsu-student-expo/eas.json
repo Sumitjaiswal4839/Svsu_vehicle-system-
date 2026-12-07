@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 27.11.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://svsu-vehicle-info.vercel.app",
+        "EXPO_PUBLIC_TEST_MODE": "false"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://svsu-vehicle-info.vercel.app",
+        "EXPO_PUBLIC_TEST_MODE": "false"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

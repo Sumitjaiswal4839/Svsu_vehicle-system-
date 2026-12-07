@@ -1,26 +1,23 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
-import { JWT_SECRET } from '@/lib/jwt';
+import { verifyActiveSession } from '@/lib/auth';
+import { resolvePhotoFields, resolveProfilePhotoFields } from '@/lib/cloudinary';
 
 // Security Check: Ensure only ADMIN can access management APIs
-async function verifyAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('admin_token')?.value;
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload.role === 'ADMIN';
-  } catch (e) {
-    return false;
+async function requireAdmin(request: Request) {
+  const session = await verifyActiveSession(request);
+  if (!session.isValid) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  if (session.role !== 'ADMIN') {
+    return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
+  }
+  return null;
 }
 
 export async function GET(request: Request) {
-  if (!await verifyAdmin()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = await requireAdmin(request);
+  if (authError) return authError;
 
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type'); // 'students' or 'sessions'
@@ -57,14 +54,17 @@ export async function GET(request: Request) {
         prisma.userVehicleProfile.count()
       ]);
       return NextResponse.json({
-        data: students,
+        data: await Promise.all(students.map(async (student) => ({
+          ...await resolveProfilePhotoFields(student),
+          entries: await Promise.all(student.entries.map(resolvePhotoFields)),
+        }))),
         pagination: {
           total,
           page,
           limit,
           totalPages: Math.ceil(total / limit)
         }
-      });
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     if (type === 'sessions') {
@@ -92,9 +92,8 @@ export async function GET(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!await verifyAdmin()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = await requireAdmin(request);
+  if (authError) return authError;
 
   try {
     const { sessionId } = await request.json();

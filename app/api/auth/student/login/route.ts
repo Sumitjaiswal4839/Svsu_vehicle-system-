@@ -24,14 +24,27 @@ export async function POST(request: Request) {
     }
 
     const { rollNo, password } = await request.json();
+    const cleanRollNo = typeof rollNo === 'string' ? rollNo.trim() : '';
 
-    if (!rollNo || !password) {
+    if (!cleanRollNo || typeof password !== 'string' || !password) {
       return NextResponse.json({ error: 'Roll number and password required' }, { status: 400 });
+    }
+
+    // Rate limiting — 5 attempts per 15 minutes per roll number
+    const { success: rollSuccess, reset: rollReset } = await ratelimit.limit(
+      `student:roll:${cleanRollNo.toLowerCase()}`
+    );
+    if (!rollSuccess) {
+      const minutes = Math.max(1, Math.ceil((rollReset - Date.now()) / 60000));
+      return NextResponse.json(
+        { error: `Too many login attempts. Try again in ${minutes} minute${minutes > 1 ? 's' : ''}.` },
+        { status: 429 }
+      );
     }
 
     // Find student by rollNo (case insensitive if possible, but prisma findUnique is strict)
     const student = await prisma.userVehicleProfile.findUnique({
-      where: { rollNo: rollNo.trim() }
+      where: { rollNo: cleanRollNo }
     });
 
     if (!student) {

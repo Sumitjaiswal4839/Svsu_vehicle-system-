@@ -2,16 +2,18 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Shield, Users, LayoutDashboard, ArrowRight, Sparkles, Lock, Smartphone, Download } from 'lucide-react';
+import { Shield, Users, LayoutDashboard, ArrowRight, Sparkles, Lock, Smartphone, Download, X, KeyRound, QrCode } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from './ThemeProvider';
 import FeedbackModal from './FeedbackModal';
 import AdminLoginModal from './AdminLoginModal';
+import { WEB_APP_VERSION } from '@/lib/app-version';
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
   const [secretTaps, setSecretTaps] = useState(0);
   const [lastTapTime, setLastTapTime] = useState(0);
   const [userData, setUserData] = useState<{ name: string; role: string; building?: string } | null>(null);
@@ -68,7 +70,7 @@ export default function LandingPage() {
       href: '/visitor-entry',
       icon: <Users className="w-6 h-6" />,
       title: 'Guest Access',
-      desc: 'For guests, admission queries, and official campus visits.',
+      desc: 'For Guests, Admission Queries, and Official Campus Visits.',
       cta: 'Visitor Form',
       gradient: 'from-sky-500/20 to-cyan-500/10',
       border: 'border-sky-500/30 hover:border-sky-400',
@@ -80,7 +82,7 @@ export default function LandingPage() {
       href: '/admin',
       icon: <LayoutDashboard className="w-6 h-6" />,
       title: 'Security Hub',
-      desc: 'Gate control and live monitoring for security personnel.',
+      desc: 'Gate Control and Live Monitoring for security personnel.',
       cta: 'Open Dashboard',
       gradient: 'from-violet-500/20 to-purple-500/10',
       border: 'border-violet-500/30 hover:border-violet-400',
@@ -104,9 +106,6 @@ export default function LandingPage() {
         <div className="absolute top-[40%] left-[40%] w-[30%] h-[30%] rounded-full blur-[100px] opacity-30"
           style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.4) 0%, transparent 70%)' }} />
       </div>
-
-      {/* Watermark */}
-      <div className="watermark" />
 
       <div className="z-10 text-center max-w-5xl w-full">
 
@@ -166,7 +165,7 @@ export default function LandingPage() {
         >
           {userData
             ? `Day by day, we are committed to your safety. Have a wonderful ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}!`
-            : 'Automated QR-Based Entry and Exit Management Systen for Students and Temporary Visitors.'}
+            : 'Automated QR-Based Entry and Exit Management System for Students and Temporary Visitors.'}
         </motion.p>
 
         {/* Cards */}
@@ -257,7 +256,7 @@ export default function LandingPage() {
             { label: 'Real-time Monitoring', icon: <Sparkles className="w-4 h-4" /> },
             { label: 'Secure & Encrypted', icon: <Lock className="w-4 h-4" /> },
           ].map((item) => (
-            <div key={item.label} 
+            <div key={item.label}
               onClick={item.onClick}
               className={`flex items-center gap-2 text-xs font-bold uppercase tracking-widest ${item.onClick ? 'cursor-pointer select-none' : ''}`}
               style={{ color: 'var(--foreground)', opacity: 0.4 }}>
@@ -268,45 +267,148 @@ export default function LandingPage() {
         </motion.div>
       </div>
 
-      {/* Footer */}
-      <div className="mt-16 text-[10px] font-black uppercase tracking-[0.3em] z-10 flex flex-col items-center gap-4">
-
-        {/* Sub-footer Text */}
-        <div className="flex flex-col items-center gap-3" style={{ color: 'var(--foreground)', opacity: 0.35 }}>
-          <div className="flex items-center gap-5">
-            <span>Safety</span>
-            <span className="w-1 h-1 rounded-full bg-current opacity-40" />
-            <span>Security</span>
-            <span className="w-1 h-1 rounded-full bg-current opacity-40" />
-            <span>Efficiency</span>
+      <footer
+        className="relative z-10 mt-16 w-full max-w-5xl rounded-3xl border px-5 py-6 shadow-xl backdrop-blur-xl md:px-8"
+        style={{
+          color: 'var(--foreground)',
+          background: 'var(--card)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="flex flex-col gap-5">
+          <div
+            className="flex flex-col items-center justify-between gap-4 border-b pb-5 sm:flex-row"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/10 text-[color:var(--accent)]">
+                <Shield className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-sm font-bold tracking-normal">SVSU Campus Control Center</p>
+                <p className="mt-1 text-xs font-medium tracking-wide opacity-60">
+                  Safety <span className="px-1 opacity-50">·</span> Security
+                  <span className="px-1 opacity-50">·</span> Efficiency
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full border px-3 py-1.5 text-xs font-semibold tracking-normal opacity-75" style={{ borderColor: 'var(--border)' }}>
+              Version  <span className="ml-1">{WEB_APP_VERSION}</span>
+            </span>
           </div>
-          <p>&copy; 2026 SVSU Security &bull; Build for Safety</p>
-        </div>
 
-        {/* Action Links */}
-        <div className="flex items-center justify-center space-x-4 text-xs md:text-sm font-extrabold" style={{ color: 'var(--foreground)' }}>
-          <button
-            onClick={() => setIsFeedbackOpen(true)}
-            className="opacity-70 hover:opacity-100 hover:text-[color:var(--accent)] transition-all"
+          <nav aria-label="Footer navigation" className="flex flex-wrap justify-center gap-1 sm:justify-start">
+
+            <Link href="/terms" className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]">
+              Terms and Conditions
+            </Link>
+            <Link href="/privacy" className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]">
+              Privacy Policy
+            </Link>
+            <Link href="/user-agreement" className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]">
+              User Agreement
+            </Link>
+            <Link href="/report-issue" className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]">
+              Report an Issue
+            </Link>
+            <Link href="/contact-us" className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]">
+              Contact Us
+            </Link>
+            <button
+              onClick={() => setIsFeedbackOpen(true)}
+              className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]"
+            >
+              Feedback
+            </button>
+            <button
+              onClick={() => setIsHowItWorksOpen(true)}
+              className="rounded-full px-3 py-2 text-xs font-semibold tracking-normal opacity-75 transition hover:bg-indigo-500/10 hover:opacity-100 hover:text-[color:var(--accent)]"
+            >
+              How it works
+            </button>
+          </nav>
+
+          <div
+            className="flex flex-col items-center justify-between gap-2 border-t pt-4 text-[11px] font-medium tracking-normal opacity-60 sm:flex-row"
+            style={{ borderColor: 'var(--border)' }}
           >
-            Feedback
-          </button>
-          <span className="opacity-30">•</span>
-          <Link href="/terms" className="opacity-70 hover:opacity-100 hover:text-[color:var(--accent)] transition-all">
-            Terms and Conditions
-          </Link>
-          <span className="opacity-30">•</span>
-          <button
-            onClick={() => alert('Welcome to the SVSU Gate Pass system. Download the app or use the dashboard to manage entries.')}
-            className="opacity-70 hover:opacity-100 hover:text-[color:var(--accent)] transition-all"
-          >
-            How it works
-          </button>
+            <p>&copy; 2026 SVSU Security</p>
+            <p>Built for campus safety</p>
+          </div>
         </div>
-      </div>
+      </footer>
 
       <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
       <AdminLoginModal isOpen={isAdminModalOpen} onClose={() => setIsAdminModalOpen(false)} />
+
+      {isHowItWorksOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md"
+          onClick={() => setIsHowItWorksOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-[2rem] border bg-card p-6 md:p-8 shadow-[0_24px_60px_rgba(15,23,42,0.18)] space-y-5"
+            style={{ borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/10 text-[color:var(--accent)]">
+                  <Shield className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-black tracking-tight">How SVSU Gate Pass Works</h2>
+                  <p className="text-xs opacity-60">Three-step verified campus access</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsHowItWorksOpen(false)}
+                aria-label="Close modal"
+                className="rounded-xl p-2 opacity-60 hover:bg-foreground/5 hover:opacity-100 transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs leading-relaxed">
+              <div className="flex gap-3 rounded-2xl border bg-background/60 p-4" style={{ borderColor: 'var(--border)' }}>
+                <KeyRound className="h-5 w-5 shrink-0 text-[color:var(--accent)] mt-0.5" />
+                <div>
+                  <p className="font-bold text-sm">1. Register &amp; Verify at Guard OTP Desk</p>
+                  <p className="opacity-70 mt-0.5">
+                    Students submit vehicle &amp; ID details in the app, then visit a campus guard who verifies their physical ID card and reveals a 6-digit OTP.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-3 rounded-2xl border bg-background/60 p-4" style={{ borderColor: 'var(--border)' }}>
+                <QrCode className="h-5 w-5 shrink-0 text-sky-500 mt-0.5" />
+                <div>
+                  <p className="font-bold text-sm">2. Dynamic 60-Second Gate Pass QR</p>
+                  <p className="opacity-70 mt-0.5">
+                    Once registered, the mobile app generates a signed, auto-refreshing QR code valid for 60 seconds and single-use entry checks.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-3 rounded-2xl border bg-background/60 p-4" style={{ borderColor: 'var(--border)' }}>
+                <LayoutDashboard className="h-5 w-5 shrink-0 text-emerald-500 mt-0.5" />
+                <div>
+                  <p className="font-bold text-sm">3. Guard &amp; Admin Control Center</p>
+                  <p className="opacity-70 mt-0.5">
+                    Guards scan student passes, log visitors, and verify password-reset or registration OTPs in real time from the Security Console.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setIsHowItWorksOpen(false)}
+              className="w-full rounded-2xl bg-[color:var(--accent)] py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-indigo-500/25 transition hover:opacity-95"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

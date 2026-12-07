@@ -15,6 +15,7 @@ const buildings = [
   { name: 'Building 1 East', code: '1E' },
   { name: 'Building 2 East', code: '2E' },
   { name: 'Building 3 East', code: '3E' },
+  { name: 'Building 1 West', code: '1W' },
   { name: 'Building 2 West', code: '2W' },
   { name: 'Building 3 West', code: '3W' },
   { name: 'Central Library', code: 'Library' },

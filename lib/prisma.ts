@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
@@ -10,9 +12,28 @@ if (!connectionString) {
   throw new Error("DATABASE_URL is not set");
 }
 
+function resolveDatabaseCaCertificate(): string | undefined {
+  const caCertificateBase64 = process.env.DATABASE_CA_CERT_BASE64;
+  if (caCertificateBase64) {
+    return Buffer.from(caCertificateBase64, "base64").toString("utf8");
+  }
+
+  const localCertPath = path.join(process.cwd(), "prod-ca-2021.crt");
+  if (fs.existsSync(localCertPath)) {
+    return fs.readFileSync(localCertPath, "utf8");
+  }
+
+  return undefined;
+}
+
+const caCertificate = resolveDatabaseCaCertificate();
+
 const pool = new pg.Pool({
   connectionString,
-  ssl: { rejectUnauthorized: false },
+  ssl: {
+    rejectUnauthorized: true,
+    ...(caCertificate ? { ca: caCertificate } : {}),
+  },
   max: 1, // Important for serverless
 });
 

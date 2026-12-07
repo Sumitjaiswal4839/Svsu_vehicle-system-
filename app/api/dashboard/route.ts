@@ -1,11 +1,9 @@
 import { logger } from '@/lib/logger';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-import { JWT_SECRET } from '@/lib/jwt';
 
 import { verifyActiveSession } from '@/lib/auth';
+import { resolvePhotoFields, resolveProfilePhotoFields } from '@/lib/cloudinary';
 
 export async function GET(request: Request) {
   try {
@@ -17,7 +15,7 @@ export async function GET(request: Request) {
     let guardBuildingId = null;
     let guardBuildingName = null;
     let guardName = null;
-    let is_admin = role === 'ADMIN';
+    const is_admin = role === 'ADMIN';
 
     if (userId) {
       try {
@@ -127,9 +125,15 @@ export async function GET(request: Request) {
     const totalPages = Math.ceil(totalExited / limit);
 
     return NextResponse.json({
-      activeVehicles,
-      exitedVehicles,
-      temporaryVisitors,
+      activeVehicles: await Promise.all(activeVehicles.map(async (entry) => ({
+        ...await resolvePhotoFields(entry),
+        profile: entry.profile ? await resolveProfilePhotoFields(entry.profile) : null,
+      }))),
+      exitedVehicles: await Promise.all(exitedVehicles.map(async (entry) => ({
+        ...await resolvePhotoFields(entry),
+        profile: entry.profile ? await resolveProfilePhotoFields(entry.profile) : null,
+      }))),
+      temporaryVisitors: await Promise.all(temporaryVisitors.map(resolvePhotoFields)),
       guardBuildingId,
       guardBuildingName,
       guardName,
@@ -145,7 +149,7 @@ export async function GET(request: Request) {
         insideCount: activeVehicles.length,
         overstayedCount: activeVehicles.filter(v => new Date(v.entryTime) < eightHoursAgoLimit).length,
       }
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
 
   } catch (error) {
     logger.error('Dashboard API Error:', error);

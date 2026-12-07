@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Home, User, Shield, LogOut, LayoutDashboard, Sun, Moon } from 'lucide-react';
+import { Home, Shield, LogOut, LayoutDashboard, Sun, Moon, KeyRound } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -117,6 +117,16 @@ export default function Navbar() {
           >
             <Shield className="w-4 h-4" />
             <span className="text-[10px] font-black uppercase tracking-widest hidden sm:block">Security Console</span>
+          </Link>
+        )}
+
+        {(userRole === 'guard' || userRole === 'admin') && (
+          <Link
+            href="/otp-desk"
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${pathname === '/otp-desk' ? 'bg-accent text-white' : 'text-foreground/40 hover:text-foreground hover:bg-foreground/5'}`}
+          >
+            <KeyRound className="w-4 h-4" />
+            <span className="text-[10px] font-black uppercase tracking-widest hidden sm:block">OTP Desk</span>
           </Link>
         )}
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { Link } from 'expo-router';
 import { theme } from '@/lib/theme';
 
 export default function TermsScreen() {
@@ -7,7 +8,7 @@ export default function TermsScreen() {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.title}>Terms and Conditions</Text>
-        <Text style={styles.date}>Last Updated: August 23, 2026</Text>
+        <Text style={styles.date}>Last Updated: December 7, 2026</Text>
 
         <View style={styles.section}>
           <Text style={styles.heading}>1. Acceptance of Terms</Text>
@@ -36,7 +37,7 @@ export default function TermsScreen() {
         <View style={styles.section}>
           <Text style={styles.heading}>4. Security and Privacy</Text>
           <Text style={styles.paragraph}>
-            Your account is secured by your chosen password. Do not share your login credentials with anyone. Any vehicle entries made using your digital pass are your responsibility.
+            Keep your login credentials private. Vehicle entries made using your digital pass are associated with your account. Uploaded documents are used for identity and vehicle verification and handled as described in the Privacy Policy.
           </Text>
         </View>
 
@@ -45,6 +46,40 @@ export default function TermsScreen() {
           <Text style={styles.paragraph}>
             SVSU administration reserves the right to suspend or terminate your gate pass access at any time for violating traffic rules on campus, unauthorized parking, or breach of these terms.
           </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.heading}>6. Acceptable Use</Text>
+          <Text style={styles.paragraph}>
+            Use the app only for legitimate campus vehicle access and related university services. Do not impersonate another person, submit false details, bypass approval or gate checks, interfere with the service, or access records that are not yours. Report suspected problems using Report an Issue.
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.heading}>7. Availability and Verification</Text>
+          <Text style={styles.paragraph}>
+            Gate access remains subject to university approval, security checks, and campus rules. Network interruptions or maintenance may make the app unavailable. A displayed QR pass does not guarantee entry and may be checked against current university records.
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.heading}>8. Updates and Questions</Text>
+          <Text style={styles.paragraph}>
+            These terms may change as campus procedures or the app change. For questions or access concerns, contact SVSU through its official university channels.
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.heading}>9. Guard-Verified OTP, Password &amp; Rate Limits</Text>
+          <Text style={styles.paragraph}>
+            New student registration and password recovery require in-person verification at the campus Guard OTP Desk, where an authorized guard checks your details, verification photo, and physical SVSU ID card before sharing a 6-digit OTP. Passwords must be 12–64 characters with uppercase, lowercase, numeric, and special characters. Resetting your password automatically signs out older active sessions, and repeated login, registration, OTP, or scan attempts are rate-limited.
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.heading}>Related Documents</Text>
+          <Link href="/(settings)/user-agreement" style={styles.link}>Read the User Agreement</Link>
+          <Link href="/(settings)/privacy" style={styles.link}>Read the Privacy Policy</Link>
         </View>
       </ScrollView>
     </View>
@@ -59,4 +94,5 @@ const styles = StyleSheet.create({
   section: { marginBottom: 24 },
   heading: { color: theme.text, fontSize: 16, fontWeight: '800', marginBottom: 8 },
   paragraph: { color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 22, marginBottom: 12 },
+  link: { color: theme.accent, fontSize: 14, fontWeight: '700', marginBottom: 12 },
 });

@@ -15,7 +15,13 @@ const RAW_BASE_URL =
   'https://svsu-vehicle-info.vercel.app';
 
 // Strip trailing slash if present
-export const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '');
+const normalizedBaseUrl = RAW_BASE_URL.replace(/\/+$/, '');
+
+if (!__DEV__ && !/^https:\/\//i.test(normalizedBaseUrl)) {
+  throw new Error('Insecure API base URL: HTTPS is required in production builds.');
+}
+
+export const API_BASE_URL = normalizedBaseUrl;
 
 export const GATE_QR_ENTRY = 'SVSU_GATE_ENTRY';
 export const GATE_QR_EXIT = 'SVSU_GATE_EXIT';

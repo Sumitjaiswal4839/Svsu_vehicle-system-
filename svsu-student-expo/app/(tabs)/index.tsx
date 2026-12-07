@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,38 +9,115 @@ import {
   Alert,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { Clock, ShieldCheck, QrCode, Download, MapPin } from 'lucide-react-native';
-import { API_BASE_URL } from '@/lib/config';
+import { Clock, ShieldCheck, Download, MapPin } from 'lucide-react-native';
 import { theme } from '@/lib/theme';
 import { useProfile } from '@/lib/useProfile';
+import { api, ApiError } from '@/lib/api';
+import { isTestModeEnabled } from '@/lib/testMode';
+
+type QRCodeRef = {
+  toDataURL: (callback: (base64: string) => void) => void;
+};
 
 export default function MyQRScreen() {
   const { profile, loading } = useProfile();
   const [downloading, setDownloading] = useState(false);
-  const qrRef = useRef<any>(null);
+  const qrRef = useRef<QRCodeRef | null>(null);
+  const [testMode, setTestMode] = useState<boolean | null>(null);
+  const [liveQrValue, setLiveQrValue] = useState('');
+  const [qrExpiresAt, setQrExpiresAt] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [qrError, setQrError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
+  const profileId = profile?.id;
+
+  useEffect(() => {
+    let active = true;
+    isTestModeEnabled().then((enabled) => {
+      if (active) setTestMode(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!profileId || testMode !== false) return;
+
+    let active = true;
+    let refreshTimer: ReturnType<typeof setTimeout>;
+    const refreshQR = async () => {
+      try {
+        const result = await api.get<{ qr: string; expiresAt: number }>('/api/profile/qr');
+        if (!result.qr || !Number.isFinite(result.expiresAt)) {
+          throw new ApiError('The server returned an invalid gate pass.', 502);
+        }
+        if (!active) return;
+
+        setLiveQrValue(result.qr);
+        setQrExpiresAt(result.expiresAt);
+        setRemainingSeconds(Math.max(0, Math.ceil((result.expiresAt - Date.now()) / 1000)));
+        setQrError('');
+        refreshTimer = setTimeout(
+          refreshQR,
+          Math.max(1000, result.expiresAt - Date.now() - 5000)
+        );
+      } catch (error) {
+        if (!active) return;
+        setQrError(error instanceof ApiError ? error.message : 'Unable to refresh your gate pass.');
+        refreshTimer = setTimeout(refreshQR, 5000);
+      }
+    };
+
+    refreshQR();
+    return () => {
+      active = false;
+      clearTimeout(refreshTimer);
+    };
+  }, [profileId, testMode, retryCount]);
+
+  useEffect(() => {
+    if (qrExpiresAt === null) return;
+    const timer = setInterval(() => {
+      setRemainingSeconds(Math.max(0, Math.ceil((qrExpiresAt - Date.now()) / 1000)));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [qrExpiresAt]);
+
+  const qrValue = testMode ? profile?.secureQR || '' : liveQrValue;
+  const secondsRemaining =
+    testMode || qrExpiresAt === null
+      ? 0
+      : remainingSeconds;
+  const qrIsUsable = Boolean(qrValue) && (testMode === true || secondsRemaining > 0);
 
   const downloadQR = () => {
-    if (!qrRef.current) return;
+    if (!qrRef.current || !qrIsUsable) return;
     setDownloading(true);
     qrRef.current.toDataURL(async (base64: string) => {
+      let fileUri: string | null = null;
       try {
-        // @ts-ignore
-        const fileUri = `${FileSystem.cacheDirectory}GatePass_${profile?.rollNo || 'qr'}.png`;
+        const cacheDirectory = FileSystem.cacheDirectory;
+        if (!cacheDirectory) throw new Error('Temporary file storage is unavailable.');
+        const randomSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        fileUri = `${cacheDirectory}GatePass_${randomSuffix}.png`;
         await FileSystem.writeAsStringAsync(fileUri, base64, {
-          // @ts-ignore
           encoding: FileSystem.EncodingType.Base64,
         });
 
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(fileUri);
         } else {
-          Alert.alert('Saved', `QR saved at ${fileUri}`);
+          Alert.alert('Saved', 'Gate Pass QR prepared for sharing.');
         }
-      } catch (e) {
+      } catch {
         Alert.alert('Error', 'Could not save the QR code.');
       } finally {
+        if (fileUri) {
+          await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
+        }
         setDownloading(false);
       }
     });
@@ -56,8 +133,6 @@ export default function MyQRScreen() {
     );
   }
 
-  const qrValue = profile.secureQR || `${API_BASE_URL}/entry?p=${profile.id}`;
-
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -68,13 +143,31 @@ export default function MyQRScreen() {
             <Text style={styles.badgePillText}>Digital Gate Pass</Text>
           </View>
 
-          <TouchableOpacity style={styles.qrWrap} onPress={downloadQR} disabled={downloading} activeOpacity={0.85}>
+          <View style={styles.qrWrap}>
             {downloading ? (
               <ActivityIndicator color={theme.accent} />
+            ) : qrIsUsable ? (
+              <TouchableOpacity onPress={downloadQR} activeOpacity={0.85}>
+                <QRCode value={qrValue} size={150} ecl="H" getRef={(ref) => (qrRef.current = ref)} />
+              </TouchableOpacity>
+            ) : qrError ? (
+              <View style={styles.qrUnavailable}>
+                <Text style={styles.qrErrorText}>{qrError}</Text>
+                <TouchableOpacity onPress={() => setRetryCount((count) => count + 1)}>
+                  <Text style={styles.retryText}>Tap to retry</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
-              <QRCode value={qrValue} size={150} ecl="H" getRef={(ref) => (qrRef.current = ref)} />
+              <View style={styles.qrUnavailable}>
+                <ActivityIndicator color={theme.accent} />
+                <Text style={styles.qrErrorText}>
+                  {secondsRemaining === 0 && qrExpiresAt !== null
+                    ? 'Refreshing expired pass...'
+                    : 'Loading secure pass...'}
+                </Text>
+              </View>
             )}
-          </TouchableOpacity>
+          </View>
 
           <Text style={styles.qrName}>{profile.name}</Text>
           <Text style={styles.qrRoll}>{profile.rollNo}</Text>
@@ -82,16 +175,29 @@ export default function MyQRScreen() {
           <View style={styles.statusRow}>
             <View style={styles.statusLeft}>
               <View style={styles.pulseDot} />
-              <Text style={styles.statusText}>Security Validated</Text>
+              <Text style={styles.statusText}>
+                {testMode ? 'Demo QR • Not valid at gate' : 'Dynamic pass • 60 sec validity'}
+              </Text>
             </View>
             <View style={styles.vehicleBadge}>
               <Text style={styles.vehicleBadgeText}>{profile.vehicleNo}</Text>
             </View>
           </View>
 
-          <TouchableOpacity style={styles.downloadHint} onPress={downloadQR} disabled={downloading} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.downloadHint}
+            onPress={downloadQR}
+            disabled={downloading || !qrIsUsable}
+            activeOpacity={0.7}
+          >
             <Download size={12} color={theme.textMuted} />
-            <Text style={styles.downloadHintText}>Tap QR to download gate pass</Text>
+            <Text style={styles.downloadHintText}>
+              {testMode
+                ? 'Test Mode QR is for preview only'
+                : qrIsUsable
+                  ? `Refreshes in ${secondsRemaining}s • saved copies expire`
+                  : 'Waiting for a valid secure pass'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -169,6 +275,25 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 2,
+  },
+  qrUnavailable: {
+    width: 150,
+    height: 150,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 8,
+  },
+  qrErrorText: {
+    color: theme.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  retryText: {
+    color: '#2563eb',
+    fontSize: 11,
+    fontWeight: '800',
   },
   qrName: {
     color: '#fafafa',

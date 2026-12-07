@@ -9,9 +9,14 @@ const nextConfig: NextConfig = {
     "http://10.40.171.114:3000",
   ],
 
-  // Images: Supabase storage URLs + unoptimized for base64/blob
+  // Images: Cloudinary and legacy Supabase URLs + unoptimized for base64/blob
   images: {
     remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'api.cloudinary.com',
+        pathname: '/**',
+      },
       {
         protocol: 'https',
         hostname: 'cjmkwnisgcmtapsmefuv.supabase.co',
@@ -53,7 +58,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob: https://*.supabase.co https://*.supabase.in",
+              "img-src 'self' data: blob: https://api.cloudinary.com https://*.supabase.co https://*.supabase.in",
               "font-src 'self'",
               "connect-src 'self' https://*.supabase.co https://*.supabase.in",
               "media-src 'self' blob:",

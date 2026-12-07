@@ -1,38 +1,39 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { logToCSV } from '@/lib/csv';
-import { uploadPhoto } from '@/lib/supabase';
+import { resolvePhotoFields, resolveProfilePhotoFields, uploadPhoto } from '@/lib/cloudinary';
 import { logAudit } from '@/lib/audit';
 import { verifyActiveSession } from '@/lib/auth';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-import { JWT_SECRET } from '@/lib/jwt';
 import { logger } from '@/lib/logger';
 import { sanitizeString } from '@/lib/sanitize';
-import { verifySecureQR } from '@/lib/qr';
+import { QR_ALREADY_USED_ERROR, verifySecureQR } from '@/lib/qr';
 
 
 export async function POST(request: Request) {
   try {
-    // Verify Session (Force Logout Check)
-    const { isValid } = await verifyActiveSession();
-    if (!isValid) {
+    const session = await verifyActiveSession(request);
+    if (!session.isValid) {
       return NextResponse.json({ error: 'Session expired or terminated. Please login again.' }, { status: 401 });
     }
-
-    const cookieStore = await cookies();
-    const token = cookieStore.get('auth_token')?.value;
-    let guardBuildingId = null;
-
-    if (token) {
-      try {
-        const { payload } = await jwtVerify(token, JWT_SECRET);
-        const user = await (prisma as any).user.findUnique({ where: { id: payload.id as string } });
-        guardBuildingId = user?.buildingId;
-      } catch (e) {}
+    if (session.role !== 'GUARD' && session.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (!session.userId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
+    const user = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { role: true, isAuthorized: true, buildingId: true },
+    });
+    if (!user || user.role !== session.role || (session.role === 'GUARD' && !user.isAuthorized)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (session.role === 'GUARD' && !user.buildingId) {
+      return NextResponse.json({ error: 'Guard is not assigned to a building.' }, { status: 403 });
+    }
+    const guardBuildingId = user.buildingId;
 
     const body = await request.json();
     let { 
@@ -53,12 +54,30 @@ export async function POST(request: Request) {
       qrCodeString
     } = body;
 
+    let verifiedQrVehicleNo: string | null = null;
+    let verifiedQrNonce: string | null = null;
     if (qrCodeString) {
-      const { isValid, payload } = verifySecureQR(qrCodeString);
-      if (!isValid) {
-        return NextResponse.json({ error: 'Invalid or forged QR signature' }, { status: 400 });
+      const verified = verifySecureQR(qrCodeString);
+      if (!verified.isValid) {
+        return NextResponse.json({ error: verified.error }, { status: 400 });
       }
-      profileId = payload.p;
+      profileId = verified.payload.p;
+      verifiedQrVehicleNo = verified.payload.v;
+      verifiedQrNonce = verified.payload.jti;
+    }
+
+    if (!isTemporary && profileId && !verifiedQrNonce) {
+      return NextResponse.json({ error: 'A current student QR pass is required.' }, { status: 400 });
+    }
+
+    if (verifiedQrNonce) {
+      const usedQr = await prisma.entryRecord.findUnique({
+        where: { qrNonce: verifiedQrNonce },
+        select: { id: true },
+      });
+      if (usedQr) {
+        return NextResponse.json({ error: QR_ALREADY_USED_ERROR }, { status: 409 });
+      }
     }
 
     const visitorName = rawVisitorName ? sanitizeString(rawVisitorName) : rawVisitorName;
@@ -77,19 +96,21 @@ export async function POST(request: Request) {
 
       trustedProfile = await prisma.userVehicleProfile.findUnique({ where: { id: profileId } });
       if (!trustedProfile) return NextResponse.json({ error: 'Invalid profile' }, { status: 400 });
+      if (verifiedQrVehicleNo && trustedProfile.vehicleNo !== verifiedQrVehicleNo) {
+        return NextResponse.json({ error: 'Gate pass does not match the registered vehicle.' }, { status: 400 });
+      }
     }
 
     let finalPhotoUrl = visitorPhoto || photoUrl;
 
     // Handle photo upload if provided as base64
     if (finalPhotoUrl && finalPhotoUrl.startsWith('data:image')) {
-      const nameForFile = visitorName || fullName || 'anon';
-      const fileName = `${isTemporary ? 'visitor' : 'entry'}-${Date.now()}-${nameForFile.replace(/\s+/g, '-')}`;
       try {
-        finalPhotoUrl = await uploadPhoto(finalPhotoUrl, fileName);
+        finalPhotoUrl = await uploadPhoto(finalPhotoUrl, isTemporary ? 'visitor' : 'entry');
       } catch (uploadError) {
-        logger.error('Photo upload failed:', uploadError);
-        finalPhotoUrl = null;
+        logger.error('Cloudinary photo upload failed', { error: String(uploadError) });
+        const message = uploadError instanceof Error ? uploadError.message : 'Check Cloudinary configuration and try again.';
+        return NextResponse.json({ error: `Photo upload failed: ${message}` }, { status: 500 });
       }
     }
 
@@ -97,6 +118,7 @@ export async function POST(request: Request) {
 
       data: {
         profileId: profileId || null,
+        qrNonce: verifiedQrNonce,
         isTemporary: !!isTemporary,
         visitorName: visitorName || null,
         visitorPurpose: visitorPurpose || null,
@@ -140,11 +162,40 @@ export async function POST(request: Request) {
       metadata: { entryId: entry.id, type: isTemporary ? 'visitor' : 'student' }
     });
 
-    return NextResponse.json({ message: 'Entry registered successfully', entry }, { status: 201 });
+    return NextResponse.json({
+      message: 'Entry registered successfully',
+      entry: {
+        ...await resolvePhotoFields(entry),
+        profile: entry.profile ? await resolveProfilePhotoFields(entry.profile) : null,
+      },
+    }, { status: 201 });
   } catch (error) {
+    if (isQrNonceUniqueConflict(error)) {
+      return NextResponse.json({ error: QR_ALREADY_USED_ERROR }, { status: 409 });
+    }
     logger.error('Entry API failed', { error: String(error) });
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
+}
+
+function isQrNonceUniqueConflict(error: unknown): boolean {
+  if (
+    !error ||
+    typeof error !== 'object' ||
+    !('code' in error) ||
+    error.code !== 'P2002' ||
+    !('meta' in error) ||
+    !error.meta ||
+    typeof error.meta !== 'object' ||
+    !('target' in error.meta)
+  ) {
+    return false;
+  }
+
+  const target = error.meta.target;
+  return Array.isArray(target)
+    ? target.includes('qrNonce')
+    : typeof target === 'string' && target.includes('qrNonce');
 }
 
 

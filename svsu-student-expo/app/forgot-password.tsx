@@ -12,27 +12,66 @@ import {
 import { useRouter } from 'expo-router';
 import { ArrowLeft, KeyRound, Shield, CheckCircle2, Eye, EyeOff } from 'lucide-react-native';
 import FormField from '@/components/FormField';
-import { validatePassword } from '@/lib/validation';
+import { isValidVehicleNumber, formatVehicleNumber, validatePassword } from '@/lib/validation';
 import PrimaryButton from '@/components/PrimaryButton';
 import { api, ApiError } from '@/lib/api';
 import { theme } from '@/lib/theme';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
-  const [step, setStep] = useState<'verify' | 'success'>('verify');
+  const [step, setStep] = useState<'request' | 'reset' | 'success'>('request');
   const [loading, setLoading] = useState(false);
-  const [studentName, setStudentName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
   const [rollNo, setRollNo] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  const handleRequestOtp = async () => {
+    const cleanRoll = rollNo.trim();
+    const cleanVehicle = vehicleNo.trim();
+    if (cleanRoll.length < 5) {
+      Alert.alert('Roll number required', 'Enter your valid roll number.');
+      return;
+    }
+    if (!isValidVehicleNumber(cleanVehicle)) {
+      Alert.alert('Invalid vehicle number', 'Use format: HR 26 AB 1234');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const formattedVehicle = formatVehicleNumber(cleanVehicle);
+      setVehicleNo(formattedVehicle);
+      await api.post('/api/auth/student/guard-otp/request', {
+        purpose: 'RESET_PASSWORD',
+        rollNo: cleanRoll,
+        vehicleNo: formattedVehicle,
+      });
+      setOtp('');
+      setStep('reset');
+      Alert.alert(
+        'Request Sent to Guard Desk',
+        'Visit the campus guard desk with your physical ID card. Once the guard verifies you, enter the 6-digit OTP here.'
+      );
+    } catch (e) {
+      const message = e instanceof ApiError ? e.message : 'Connection error';
+      Alert.alert('Request failed', message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!rollNo || !vehicleNo || !newPassword || !confirmPassword) {
-      Alert.alert('Missing info', 'Please fill all fields.');
+    if (!/^\d{6}$/.test(otp.trim())) {
+      Alert.alert('OTP Required', 'Enter the 6-digit OTP verified by the campus guard.');
+      return;
+    }
+    if (!newPassword || !confirmPassword) {
+      Alert.alert('Missing info', 'Please enter and confirm your new password.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -47,16 +86,16 @@ export default function ForgotPasswordScreen() {
 
     setLoading(true);
     try {
-      const data = await api.post<{ name: string }>('/api/auth/student/reset-password', {
-        rollNo,
-        vehicleNo,
+      await api.post('/api/auth/student/reset-password', {
+        rollNo: rollNo.trim(),
+        vehicleNo: formatVehicleNumber(vehicleNo),
+        otp: otp.trim(),
         newPassword,
       });
-      setStudentName(data.name);
       setStep('success');
     } catch (e) {
       const message = e instanceof ApiError ? e.message : 'Connection error';
-      Alert.alert('Verification failed', message);
+      Alert.alert('Reset failed', message);
     } finally {
       setLoading(false);
     }
@@ -73,7 +112,7 @@ export default function ForgotPasswordScreen() {
           <Text style={styles.backText}>Back to Login</Text>
         </TouchableOpacity>
 
-        {step === 'verify' ? (
+        {step === 'request' && (
           <View style={styles.card}>
             <View style={styles.headerBlock}>
               <View style={[styles.iconBadge, { backgroundColor: 'rgba(249,115,22,0.15)', borderColor: 'rgba(249,115,22,0.3)' }]}>
@@ -81,15 +120,15 @@ export default function ForgotPasswordScreen() {
               </View>
               <Text style={styles.title}>Forgot Password?</Text>
               <Text style={styles.subtitle}>
-                Verify your identity using your Roll Number and Vehicle Number.
+                Submit a password reset request and verify your identity at the campus guard desk.
               </Text>
             </View>
 
             <View style={styles.infoBadge}>
               <Shield size={18} color="#60a5fa" />
               <Text style={styles.infoBadgeText}>
-                This must exactly match the details you registered with, including your vehicle
-                number.
+                For security, the 6-digit OTP appears only on the Guard Verification Desk after the
+                guard checks your photo and physical ID card.
               </Text>
             </View>
 
@@ -108,11 +147,47 @@ export default function ForgotPasswordScreen() {
                 placeholder="HR 26 AB 1234"
                 autoCapitalize="characters"
               />
+
+              <PrimaryButton title="Request Guard OTP" onPress={handleRequestOtp} loading={loading} />
+            </View>
+          </View>
+        )}
+
+        {step === 'reset' && (
+          <View style={styles.card}>
+            <View style={styles.headerBlock}>
+              <View style={[styles.iconBadge, { backgroundColor: 'rgba(249,115,22,0.15)', borderColor: 'rgba(249,115,22,0.3)' }]}>
+                <KeyRound size={32} color="#fb923c" />
+              </View>
+              <Text style={styles.title}>Enter Guard OTP</Text>
+              <Text style={styles.subtitle}>
+                Show your ID card to the campus guard, get the 6-digit OTP, and set a new password.
+              </Text>
+            </View>
+
+            <View style={styles.infoBadge}>
+              <Shield size={18} color="#60a5fa" />
+              <Text style={styles.infoBadgeText}>
+                Roll No: {rollNo.trim()} • Vehicle: {formatVehicleNumber(vehicleNo)}. The OTP works
+                only after the guard approves your request.
+              </Text>
+            </View>
+
+            <View style={{ gap: 18 }}>
+              <FormField
+                label="6-Digit Guard OTP"
+                value={otp}
+                onChangeText={(value) => setOtp(value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                keyboardType="number-pad"
+                maxLength={6}
+              />
+
               <FormField
                 label="New Password"
                 value={newPassword}
                 onChangeText={setNewPassword}
-                placeholder="••••••••"
+                placeholder="••••••••••••"
                 secureTextEntry={!showPassword}
                 rightElement={
                   <TouchableOpacity onPress={() => setShowPassword((s) => !s)}>
@@ -124,11 +199,12 @@ export default function ForgotPasswordScreen() {
                   </TouchableOpacity>
                 }
               />
+
               <FormField
                 label="Confirm New Password"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                placeholder="••••••••"
+                placeholder="••••••••••••"
                 secureTextEntry={!showConfirm}
                 rightElement={
                   <TouchableOpacity onPress={() => setShowConfirm((s) => !s)}>
@@ -141,17 +217,25 @@ export default function ForgotPasswordScreen() {
                 }
               />
 
-              <PrimaryButton title="Reset Password" onPress={handleSubmit} loading={loading} />
+              <PrimaryButton title="Verify & Reset Password" onPress={handleSubmit} loading={loading} />
+              <PrimaryButton
+                title="Change Details / Resend Request"
+                variant="secondary"
+                onPress={() => setStep('request')}
+              />
             </View>
           </View>
-        ) : (
+        )}
+
+        {step === 'success' && (
           <View style={[styles.card, { alignItems: 'center' }]}>
             <View style={styles.successBadge}>
               <CheckCircle2 size={40} color={theme.success} />
             </View>
             <Text style={styles.title}>Password Reset!</Text>
             <Text style={styles.subtitle}>
-              {studentName ? `${studentName}, your` : 'Your'} password has been updated successfully.
+              Your password has been updated and previous sessions were signed out. Please log in
+              with your new password.
             </Text>
             <PrimaryButton
               title="Go to Login"

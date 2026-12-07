@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -11,10 +11,10 @@ import {
   SafeAreaView,
   Dimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import * as ScreenCapture from 'expo-screen-capture';
 import {
   ShieldCheck,
-  MapPin,
   Car,
   Settings,
   ChevronRight,
@@ -45,19 +45,51 @@ interface DocPreviewState {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { profile, loading } = useProfile();
+  const { profile, loading, error, reload } = useProfile();
   const [docModal, setDocModal] = useState<DocPreviewState>({
     visible: false,
     title: '',
     uri: '',
   });
 
-  if (loading || !profile) {
+  useFocusEffect(
+    useCallback(() => {
+      ScreenCapture.preventScreenCaptureAsync('svsu-profile-documents').catch(() => {});
+      return () => {
+        ScreenCapture.allowScreenCaptureAsync('svsu-profile-documents').catch(() => {});
+      };
+    }, [])
+  );
+
+  if (loading && !profile) {
     return (
       <View style={styles.loadingScreen}>
         <ShieldCheck size={36} color={theme.accent} />
         <ActivityIndicator color={theme.accent} style={{ marginTop: 12 }} />
         <Text style={styles.loadingText}>Loading Profile...</Text>
+      </View>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <View style={styles.loadingScreen}>
+        <ShieldCheck size={36} color={theme.accent} />
+        <Text style={[styles.loadingText, { marginTop: 12, textAlign: 'center', paddingHorizontal: 24 }]}>
+          {error || 'Unable to load profile. Check your internet connection.'}
+        </Text>
+        <TouchableOpacity
+          style={{
+            marginTop: 16,
+            paddingHorizontal: 20,
+            paddingVertical: 10,
+            borderRadius: 12,
+            backgroundColor: theme.accent,
+          }}
+          onPress={reload}
+        >
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Retry</Text>
+        </TouchableOpacity>
       </View>
     );
   }

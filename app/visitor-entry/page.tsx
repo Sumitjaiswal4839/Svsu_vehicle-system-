@@ -8,7 +8,6 @@ import {
   User, 
   Phone, 
   ClipboardList, 
-  Camera, 
   CheckCircle2, 
   ArrowLeft,
   Car,
@@ -111,7 +110,7 @@ export default function VisitorEntryPage() {
           </div>
           <div>
             <h2 className="text-3xl font-bold">Visitor Entry</h2>
-            <p className="text-neutral-500">Register temporary guest or admission query</p>
+            <p className="text-neutral-500">Register Temporary Guest or Admission Query</p>
           </div>
         </div>
         

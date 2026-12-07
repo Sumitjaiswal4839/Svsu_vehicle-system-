@@ -3,113 +3,37 @@ import type { StudentProfile, EntryRecord } from './types';
 
 const TEST_MODE_KEY = 'svsu_test_mode_active_v2';
 const MOCK_PROFILE_KEY = 'svsu_mock_student_profile';
+export const TEST_MODE_AVAILABLE = __DEV__;
 
-const ENV_TEST_MODE = process.env.EXPO_PUBLIC_TEST_MODE === 'true';
+const ENV_TEST_MODE = TEST_MODE_AVAILABLE && process.env.EXPO_PUBLIC_TEST_MODE === 'true';
 
 // In-memory cache for synchronous checks
 let testModeCached: boolean = ENV_TEST_MODE;
 let initialized = false;
+let inMemoryProfile: StudentProfile | undefined;
 
-export const INITIAL_MOCK_PROFILE: StudentProfile = {
-  id: 'test-student-001',
-  name: 'Aarav Sharma (Test Mode)',
-  course: 'B.Tech Computer Science & Engineering',
-  semester: '6th Sem',
-  faculty: 'Skill Faculty of Engineering & Technology',
-  rollNo: '21001015099',
-  vehicleNo: 'HR 26 BR 9999',
-  license: 'DL-1420210012345',
-  rcPhoto: 'https://images.unsplash.com/photo-1557804506-669a67965ba0?w=600&auto=format&fit=crop&q=80',
-  idCardFront: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop&q=80',
-  idCardBack: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop&q=80',
-  profilePhoto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop&q=80',
-  buildingId: '2E',
-  lastLogin: new Date().toISOString(),
-  createdAt: '2024-08-01T10:00:00.000Z',
-  updatedAt: new Date().toISOString(),
-  secureQR: 'SVSU_GATE_PASS_DEMO_21001015099',
-  entries: [
-    {
-      id: 'entry-test-1',
-      entryTime: new Date(Date.now() - 42 * 60 * 1000).toISOString(), // 42 mins ago
-      exitTime: null, // Currently Inside
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: '2E',
-      buildingCode: '2E',
-      buildingName: 'Building 2 East',
-      location: 'Engineering & Technology Wing • Floor 2',
-      type: 'building',
-    },
-    {
-      id: 'entry-test-2',
-      entryTime: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), // 3 hrs ago
-      exitTime: new Date(Date.now() - 55 * 60 * 1000).toISOString(), // exited 55 mins ago
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: 'Library',
-      buildingCode: 'Library',
-      buildingName: 'Central Library',
-      location: 'Knowledge Center • Reading Hall A',
-      type: 'building',
-    },
-    {
-      id: 'entry-test-3',
-      entryTime: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(), // 5 hrs ago
-      exitTime: null,
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: 'Gate-1',
-      buildingCode: 'MAIN GATE',
-      buildingName: 'Campus Main Gate (North)',
-      location: 'Sector 22 Perimeter Access',
-      type: 'gate',
-    },
-    {
-      id: 'entry-test-4',
-      entryTime: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(), // yesterday
-      exitTime: new Date(Date.now() - 22 * 60 * 60 * 1000).toISOString(),
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: 'Workshop',
-      buildingCode: 'Workshop',
-      buildingName: 'Workshop & Innovation Lab',
-      location: 'Robotics & Mechanical Block',
-      type: 'building',
-    },
-    {
-      id: 'entry-test-5',
-      entryTime: new Date(Date.now() - 50 * 60 * 60 * 1000).toISOString(), // 2 days ago
-      exitTime: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: '1E',
-      buildingCode: '1E',
-      buildingName: 'Building 1 East',
-      location: 'Administrative & Academic Affairs',
-      type: 'building',
-    },
-    {
-      id: 'entry-test-6',
-      entryTime: new Date(Date.now() - 74 * 60 * 60 * 1000).toISOString(), // 3 days ago
-      exitTime: new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString(),
-      vehicleNo: 'HR 26 BR 9999',
-      isTemporary: false,
-      buildingId: 'Gymnasium',
-      buildingCode: 'Gym',
-      buildingName: 'Sports Complex & Gymnasium',
-      location: 'Indoor Badminton & Fitness Center',
-      type: 'building',
-    },
-  ],
-};
-
-let inMemoryProfile: StudentProfile = { ...INITIAL_MOCK_PROFILE };
+function getDemoData(): typeof import('./demoData') {
+  if (!TEST_MODE_AVAILABLE) {
+    throw new Error('Demo data is only available in development builds.');
+  }
+  return require('./demoData') as typeof import('./demoData');
+}
 
 /**
  * Initializes and reads the current test mode state from storage.
  */
 export async function isTestModeEnabled(): Promise<boolean> {
+  if (!TEST_MODE_AVAILABLE) {
+    if (initialized) return false;
+    testModeCached = false;
+    initialized = true;
+    try {
+      await AsyncStorage.multiRemove([TEST_MODE_KEY, MOCK_PROFILE_KEY]);
+    } catch (err) {
+      console.warn('Failed to clear persisted test mode data', err);
+    }
+    return false;
+  }
   if (initialized) return testModeCached;
   try {
     const val = await AsyncStorage.getItem(TEST_MODE_KEY);
@@ -137,10 +61,15 @@ export function isTestModeActiveSync(): boolean {
  * Enable or disable Test Mode.
  */
 export async function setTestMode(enabled: boolean): Promise<void> {
-  testModeCached = enabled;
+  const nextValue = TEST_MODE_AVAILABLE && enabled;
+  testModeCached = nextValue;
   initialized = true;
   try {
-    await AsyncStorage.setItem(TEST_MODE_KEY, enabled ? '1' : '0');
+    if (TEST_MODE_AVAILABLE) {
+      await AsyncStorage.setItem(TEST_MODE_KEY, nextValue ? '1' : '0');
+    } else {
+      await AsyncStorage.multiRemove([TEST_MODE_KEY, MOCK_PROFILE_KEY]);
+    }
   } catch (err) {
     console.warn('Failed to persist test mode setting', err);
   }
@@ -153,17 +82,20 @@ export async function getMockStudentProfile(): Promise<StudentProfile> {
   try {
     const json = await AsyncStorage.getItem(MOCK_PROFILE_KEY);
     if (json) {
-      const parsed = JSON.parse(json);
+      const parsed = JSON.parse(json) as StudentProfile;
       // Auto-upgrade legacy mock data without buildingName
       if (parsed.entries && parsed.entries[0] && !parsed.entries[0].buildingName) {
-        parsed.entries = INITIAL_MOCK_PROFILE.entries;
+        parsed.entries = getDemoData().INITIAL_MOCK_PROFILE.entries;
         await AsyncStorage.setItem(MOCK_PROFILE_KEY, JSON.stringify(parsed));
       }
       inMemoryProfile = parsed;
-      return inMemoryProfile;
+      return parsed;
     }
   } catch {
     // fallback to in-memory
+  }
+  if (!inMemoryProfile) {
+    inMemoryProfile = { ...getDemoData().INITIAL_MOCK_PROFILE };
   }
   return inMemoryProfile;
 }
@@ -292,7 +224,7 @@ export async function toggleCampusPresence(): Promise<boolean> {
  * Reset mock data back to factory defaults.
  */
 export async function resetMockData(): Promise<void> {
-  inMemoryProfile = { ...INITIAL_MOCK_PROFILE };
+  inMemoryProfile = { ...getDemoData().INITIAL_MOCK_PROFILE };
   try {
     await AsyncStorage.removeItem(MOCK_PROFILE_KEY);
   } catch {

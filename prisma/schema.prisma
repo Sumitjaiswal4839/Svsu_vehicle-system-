@@ -16,6 +16,8 @@ model UserVehicleProfile {
   semester     String
   faculty      String?  // Faculty name
   rollNo       String   @unique
+  email        String?  @unique
+  emailVerifiedAt DateTime?
   password     String   // Hashed password for security
   vehicleNo    String
   license      String?
@@ -29,6 +31,7 @@ model UserVehicleProfile {
   updatedAt    DateTime @updatedAt
   entries      EntryRecord[]
   sessions     Session[]
+  guardOtpRequests GuardOtpRequest[]
   
   buildingId   String?
   building     Building? @relation(fields: [buildingId], references: [id])
@@ -36,6 +39,54 @@ model UserVehicleProfile {
   @@index([rollNo])
   @@index([vehicleNo])
   @@index([pushToken])
+}
+
+model StudentEmailOtp {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  rollNo     String
+  codeHash   String
+  attempts   Int      @default(0)
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([rollNo])
+  @@index([expiresAt])
+}
+
+model GuardOtpRequest {
+  id               String              @id @default(uuid())
+  rollNo           String
+  purpose          String              // "REGISTER" | "RESET_PASSWORD"
+  email            String?
+  studentName      String
+  vehicleNo        String
+  faculty          String?
+  course           String?
+  semester         String?
+  selfiePhoto      String?
+  idCardFront      String?
+  profileId        String?
+  profile          UserVehicleProfile? @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  codeHash         String
+  encryptedCode    String
+  attempts         Int                 @default(0)
+  status           String              @default("PENDING") // PENDING | APPROVED | VERIFIED | REJECTED | CONSUMED
+  approvedByUserId String?
+  approvedBy       User?               @relation("GuardApprovedOtps", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  verifiedAt       DateTime?
+  consumedAt       DateTime?
+  expiresAt        DateTime
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([rollNo, purpose])
+  @@index([status, expiresAt])
+  @@index([profileId])
 }
 
 
@@ -54,6 +105,7 @@ model EntryRecord {
   // Profile Linkage
   profileId       String?  // Link to permanent user
   profile         UserVehicleProfile? @relation(fields: [profileId], references: [id])
+  qrNonce         String?  @unique
   
   // Temporary Visitor Specifics
   visitorName     String?
@@ -90,6 +142,7 @@ model User {
   isAuthorized Boolean @default(false)
   sessions     Session[]
   auditLogs    AuditLog[]
+  approvedGuardOtps GuardOtpRequest[] @relation("GuardApprovedOtps")
 
   buildingId   String?
   building     Building? @relation(fields: [buildingId], references: [id])
@@ -196,6 +249,20 @@ model Feedback {
 
   @@index([rating])
   @@index([createdAt])
+}
+
+model IssueReport {
+  id           String   @id @default(uuid())
+  title        String
+  description  String
+  contactEmail String?
+  platform     String
+  appVersion   String?
+  status       String   @default("OPEN")
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([status, createdAt])
 }
 
 model SystemNotification {

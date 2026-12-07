@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+/prod-ca-2021.crt
 
 # vercel
 .vercel
@@ -40,4 +42,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
+# archives & mobile build artifacts
+*.zip
+/svsu-student-expo/.expo/
+/svsu-student-expo/dist/

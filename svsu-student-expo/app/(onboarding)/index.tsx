@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { Zap } from 'lucide-react-native';
 import { theme } from '@/lib/theme';
 import { bypassAuthForTestMode } from '@/lib/auth';
+import { TEST_MODE_AVAILABLE } from '@/lib/testMode';
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -17,12 +18,12 @@ export default function WelcomeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       {/* Quick Test Mode Bypass Header */}
-      <View style={styles.topBar}>
+      {__DEV__ && TEST_MODE_AVAILABLE && <View style={styles.topBar}>
         <TouchableOpacity style={styles.skipBypassBtn} onPress={handleSkipToTestMode}>
           <Zap size={14} color="#000" />
           <Text style={styles.skipBypassText}>Test Mode Bypass</Text>
         </TouchableOpacity>
-      </View>
+      </View>}
 
       <View style={styles.content}>
         <Text style={styles.title}>SVSU</Text>

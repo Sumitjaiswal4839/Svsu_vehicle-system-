@@ -1,8 +1,34 @@
 'use client';
 
 import { useRef, useState, useCallback, useEffect } from 'react';
-import { Camera, X, CheckCircle2, AlertTriangle, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Camera, X, AlertTriangle, ShieldCheck, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+
+async function compressImage(file: File): Promise<string> {
+  const imageUrl = URL.createObjectURL(file);
+  const image = new Image();
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Could not decode the selected photo.'));
+      image.src = imageUrl;
+    });
+
+    const maxDimension = 1600;
+    const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Photo compression is unavailable in this browser.');
+
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.72);
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
+}
 
 interface CameraCaptureProps {
   onCapture: (base64Image: string) => void;
@@ -12,11 +38,13 @@ interface CameraCaptureProps {
 export default function CameraCapture({ onCapture, facingMode = 'environment' }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStatus, setAnalysisStatus] = useState<string>('');
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isCameraOpen && stream && videoRef.current) {
@@ -36,6 +64,12 @@ export default function CameraCapture({ onCapture, facingMode = 'environment' }:
 
   const startCamera = async () => {
     try {
+      setCameraError(null);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError('Camera access is unavailable in this browser. Use the photo option below instead.');
+        return;
+      }
+
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
       }
@@ -53,7 +87,35 @@ export default function CameraCapture({ onCapture, facingMode = 'environment' }:
       setAnalysisError(null);
     } catch (err) {
       console.error('Error accessing camera:', err);
-      alert('Camera access denied. Please ensure your browser has camera permissions.');
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        setCameraError('Camera permission is blocked for this site. Allow Camera in your browser site settings, then try again. Or use the photo option below.');
+      } else if (err instanceof DOMException && err.name === 'NotFoundError') {
+        setCameraError('No camera was found on this device. Use the photo option below.');
+      } else {
+        setCameraError('Could not open the camera. Check that it is not being used by another app, or use the photo option below.');
+      }
+    }
+  };
+
+  const handlePhotoSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setCameraError('Choose an image file or take a photo.');
+      return;
+    }
+
+    try {
+      const compressed = await compressImage(file);
+      onCapture(compressed);
+      setCameraError(null);
+    } catch (error) {
+      if (error instanceof Error) {
+        setCameraError(error.message);
+      } else {
+        setCameraError('Could not process that photo. Please try another image.');
+      }
     }
   };
 
@@ -75,15 +137,17 @@ export default function CameraCapture({ onCapture, facingMode = 'environment' }:
         return;
       }
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const maxDimension = 1600;
+      const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        const base64 = canvas.toDataURL('image/jpeg', 0.9);
+        const base64 = canvas.toDataURL('image/jpeg', 0.72);
 
         // Start simulated AI validation
         setIsAnalyzing(true);
@@ -114,16 +178,39 @@ export default function CameraCapture({ onCapture, facingMode = 'environment' }:
   return (
     <div className="space-y-4">
       {!isCameraOpen ? (
-        <button
-          type="button"
-          onClick={startCamera}
-          className="w-full py-4 bg-card border border-border rounded-2xl text-sm font-bold hover:bg-neutral-800 transition-all flex items-center justify-center gap-3 text-neutral-400 group"
-        >
-          <div className="p-2 bg-accent/10 rounded-lg group-hover:bg-accent/20 transition-colors">
-            <Camera className="w-5 h-5 text-[color:var(--accent)]" />
-          </div>
-          Open Smart Camera
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={startCamera}
+            className="w-full py-4 bg-card border border-border rounded-2xl text-sm font-bold hover:bg-neutral-800 transition-all flex items-center justify-center gap-3 text-neutral-400 group"
+          >
+            <div className="p-2 bg-accent/10 rounded-lg group-hover:bg-accent/20 transition-colors">
+              <Camera className="w-5 h-5 text-[color:var(--accent)]" />
+            </div>
+            Open Smart Camera
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture={facingMode}
+            onChange={handlePhotoSelected}
+            className="sr-only"
+            tabIndex={-1}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full py-3 bg-card/60 border border-border rounded-2xl text-sm font-semibold hover:bg-neutral-800 transition-all text-neutral-300"
+          >
+            Take or choose a photo
+          </button>
+          {cameraError && (
+            <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              {cameraError}
+            </p>
+          )}
+        </>
       ) : (
         <AnimatePresence>
           <motion.div 

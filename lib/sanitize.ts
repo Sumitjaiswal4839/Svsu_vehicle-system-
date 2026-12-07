@@ -1,9 +1,14 @@
 /**
- * Sanitizes a string input by trimming whitespace, removing HTML tags,
- * and limiting length to 500 characters.
+ * Sanitizes a plain-text string input by stripping script/style blocks,
+ * HTML tags, and control characters, trimming whitespace, and limiting length to 500 characters.
+ * Implemented without DOM/jsdom so serverless routes never fail at module load.
  */
-import DOMPurify from 'isomorphic-dompurify';
-
 export function sanitizeString(input: string): string {
-  return DOMPurify.sanitize(input.trim()).slice(0, 500);
+  return input
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, 500);
 }

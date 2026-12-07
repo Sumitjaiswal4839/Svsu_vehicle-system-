@@ -3,10 +3,16 @@ import { prisma } from '@/lib/prisma';
 import { verifyActiveSession } from '@/lib/auth';
 import { BUILDING_MAP } from '@/lib/building-logic';
 import { logger } from '@/lib/logger';
+import { ratelimit } from '@/lib/rate-limit';
 
 const MAIN_GATE = {
   code: 'MAIN GATE',
   name: 'Campus Main Gate (North)',
+};
+
+const SKILL_BUILDING_1 = {
+  code: 'SB01',
+  name: 'Skill Building 1',
 };
 
 export async function POST(request: Request) {
@@ -14,6 +20,11 @@ export async function POST(request: Request) {
     const session = await verifyActiveSession(request);
     if (!session.isValid || session.role !== 'student' || !session.userId) {
       return NextResponse.json({ error: 'Student login required.' }, { status: 401 });
+    }
+
+    const { success } = await ratelimit.limit(`student-scan:${session.userId}`);
+    if (!success) {
+      return NextResponse.json({ error: 'Too many scan attempts. Try again later.' }, { status: 429 });
     }
 
     const body = await request.json();
@@ -40,12 +51,16 @@ export async function POST(request: Request) {
 
     if (action === 'ENTRY') {
       const code = typeof body.buildingCode === 'string' ? body.buildingCode.trim() : '';
+      const normalized = code.toLowerCase();
       const knownBuilding =
-        code.toLowerCase() === 'main gate' ||
-        code.toLowerCase() === 'gate-1' ||
-        code.toLowerCase() === 'gate 1'
+        normalized === 'main gate' ||
+        normalized === 'main_gate' ||
+        normalized === 'gate-1' ||
+        normalized === 'gate 1'
           ? MAIN_GATE
-          : BUILDING_MAP.find((item) => item.code.toLowerCase() === code.toLowerCase());
+          : normalized === 'sb01'
+          ? SKILL_BUILDING_1
+          : BUILDING_MAP.find((item) => item.code.toLowerCase() === normalized);
       if (!knownBuilding) {
         return NextResponse.json({ error: 'Scan a valid SVSU gate or building QR code.' }, { status: 400 });
       }

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QrCode, X, CheckCircle2, AlertCircle, RefreshCcw } from 'lucide-react';
-import { toast } from 'sonner';
 
 interface QRScannerProps {
   onScanSuccess: (decodedText: string) => void;
@@ -16,9 +15,11 @@ export default function QRScanner({ onScanSuccess, isOpen, onClose }: QRScannerP
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
+  const hasScannedRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
+      hasScannedRef.current = false;
       const startScanner = async () => {
         try {
           const html5QrCode = new Html5Qrcode("reader");
@@ -34,7 +35,12 @@ export default function QRScanner({ onScanSuccess, isOpen, onClose }: QRScannerP
             { facingMode: "environment" }, 
             config,
             (decodedText) => {
+              if (hasScannedRef.current) return;
+              hasScannedRef.current = true;
               setSuccess(decodedText);
+              if (html5QrCodeRef.current?.isScanning) {
+                html5QrCodeRef.current.stop().catch(() => {});
+              }
               onScanSuccess(decodedText);
               setTimeout(() => handleClose(), 1500);
             },

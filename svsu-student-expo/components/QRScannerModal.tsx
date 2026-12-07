@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { X, ScanLine, Zap } from 'lucide-react-native';
 import { theme } from '@/lib/theme';
 import { GATE_QR_ENTRY, GATE_QR_EXIT } from '@/lib/config';
+import { TEST_MODE_AVAILABLE } from '@/lib/testMode';
 
 interface Props {
   isOpen: boolean;
@@ -13,28 +14,33 @@ interface Props {
 
 export default function QRScannerModal({ isOpen, onClose, onScanSuccess }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
+  const [scanned, setScanned] = useState(false);
   const scannedRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
       scannedRef.current = false;
-      if (!permission?.granted) {
+      setScanned(false);
+      if (!permission?.granted && permission?.canAskAgain !== false) {
         requestPermission();
       }
     }
-  }, [isOpen]);
+  }, [isOpen, permission?.granted, permission?.canAskAgain, requestPermission]);
 
   if (!isOpen) return null;
 
-  const handleScan = ({ data }: { data: string }) => {
-    if (scannedRef.current) return;
+  const handleScan = ({ data }: { data?: string }) => {
+    const trimmed = typeof data === 'string' ? data.trim() : '';
+    if (!trimmed || scannedRef.current) return;
     scannedRef.current = true;
-    onScanSuccess(data);
+    setScanned(true);
+    onScanSuccess(trimmed);
   };
 
   const handleSimulate = (qrCode: string) => {
     if (scannedRef.current) return;
     scannedRef.current = true;
+    setScanned(true);
     onScanSuccess(qrCode);
   };
 
@@ -46,7 +52,7 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }: Props
             style={StyleSheet.absoluteFill}
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={handleScan}
+            onBarcodeScanned={scanned ? undefined : handleScan}
           />
         ) : (
           <View style={styles.permissionBox}>
@@ -76,26 +82,27 @@ export default function QRScannerModal({ isOpen, onClose, onScanSuccess }: Props
             </View>
           </View>
 
-          {/* Quick simulation buttons for developer / preview test mode */}
-          <View style={styles.testButtonsWrap} pointerEvents="auto">
-            <Text style={styles.testHint}>DEVELOPER TEST BYPASS</Text>
-            <View style={styles.testBtnRow}>
-              <TouchableOpacity
-                style={styles.testScanBtn}
-                onPress={() => handleSimulate(GATE_QR_ENTRY)}
-              >
-                <Zap size={14} color="#000" />
-                <Text style={styles.testScanBtnText}>Simulate Entry</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.testScanBtn, { backgroundColor: '#3b82f6' }]}
-                onPress={() => handleSimulate(GATE_QR_EXIT)}
-              >
-                <Zap size={14} color="#fff" />
-                <Text style={[styles.testScanBtnText, { color: '#fff' }]}>Simulate Exit</Text>
-              </TouchableOpacity>
+          {__DEV__ && TEST_MODE_AVAILABLE && (
+            <View style={styles.testButtonsWrap} pointerEvents="auto">
+              <Text style={styles.testHint}>DEVELOPER TEST BYPASS</Text>
+              <View style={styles.testBtnRow}>
+                <TouchableOpacity
+                  style={styles.testScanBtn}
+                  onPress={() => handleSimulate(GATE_QR_ENTRY)}
+                >
+                  <Zap size={14} color="#000" />
+                  <Text style={styles.testScanBtnText}>Simulate Entry</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.testScanBtn, { backgroundColor: '#3b82f6' }]}
+                  onPress={() => handleSimulate(GATE_QR_EXIT)}
+                >
+                  <Zap size={14} color="#fff" />
+                  <Text style={[styles.testScanBtnText, { color: '#fff' }]}>Simulate Exit</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
+          )}
         </View>
       </View>
     </Modal>

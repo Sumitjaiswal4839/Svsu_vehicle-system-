@@ -1,8 +1,23 @@
-import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 const NOTIF_PERMISSION_KEY = 'svsu_notif_permission_granted';
+const GATE_CHANNEL_ID = 'svsu-gate-scans';
+
+async function ensureNotificationChannel() {
+  if (Platform.OS !== 'android') return;
+  try {
+    await Notifications.setNotificationChannelAsync(GATE_CHANNEL_ID, {
+      name: 'SVSU Gate Scan Alerts',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 120, 80, 120],
+      sound: 'default',
+    });
+  } catch {
+    // ignore channel registration failure on unsupported runtimes
+  }
+}
 
 // Safely configure notification behavior for foreground alerts
 try {
@@ -68,11 +83,22 @@ export async function sendLocalNotification(
   body: string
 ): Promise<boolean> {
   try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') {
+      const requested = await Notifications.requestPermissionsAsync();
+      if (requested.status !== 'granted') {
+        return false;
+      }
+      await AsyncStorage.setItem(NOTIF_PERMISSION_KEY, '1');
+    }
+
+    await ensureNotificationChannel();
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
         sound: true,
+        ...(Platform.OS === 'android' ? { channelId: GATE_CHANNEL_ID } : {}),
       },
       trigger: null, // immediate
     });

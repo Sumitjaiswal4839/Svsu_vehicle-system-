@@ -26,7 +26,7 @@ export default function FAQScreen() {
         <View style={styles.section}>
           <Text style={styles.question}>Q: Do I need an internet connection to use the QR?</Text>
           <Text style={styles.answer}>
-            A: You can save the QR code to your phone's gallery using the "Tap QR to save" button. The saved image can be scanned offline at the gate. However, to view your History or update your profile, you will need an active internet connection.
+            A: Your gate pass refreshes every 60 seconds and must be verified online by campus security. A saved image or screenshot expires with that QR and cannot be used as an offline pass.
           </Text>
         </View>
 

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, Shield } from 'lucide-react';
+import { WEB_APP_VERSION } from '@/lib/app-version';
 
 export default function TermsPage() {
   return (
@@ -15,7 +16,7 @@ export default function TermsPage() {
           </div>
           <div>
             <h1 className="text-3xl md:text-4xl font-black">Terms and Conditions</h1>
-            <p className="text-neutral-500 text-sm mt-1">Last Updated: August 23, 2026</p>
+            <p className="text-neutral-500 text-sm mt-1">Last Updated: December 7, 2026 · Web app v{WEB_APP_VERSION}</p>
           </div>
         </div>
 
@@ -23,7 +24,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold mb-3 text-accent">1. Acceptance of Terms</h2>
             <p className="text-neutral-400 leading-relaxed text-sm">
-              By accessing and using the SVSU Vehicle Control Center ("the Platform"), you agree to be bound by these Terms and Conditions. If you do not agree to these terms, please do not use the application or request a digital gate pass.
+              By accessing and using the SVSU Vehicle Control Center (&quot;the Platform&quot;), you agree to be bound by these Terms and Conditions. If you do not agree to these terms, please do not use the application or request a digital gate pass.
             </p>
           </section>
 
@@ -44,7 +45,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-bold mb-3 text-accent">4. Security and Privacy</h2>
             <p className="text-neutral-400 leading-relaxed text-sm">
-              Your account is secured by your chosen password. Do not share your login credentials with anyone. Any vehicle entries made using your digital pass are your responsibility. All uploaded documents are stored securely and used exclusively for authorization.
+              Keep your login credentials private. Vehicle entries made using your digital pass are associated with your account. Uploaded documents are used for identity and vehicle verification and handled as described in the Privacy Policy; access depends on the security settings of the deployment.
             </p>
           </section>
 
@@ -60,6 +61,43 @@ export default function TermsPage() {
             <p className="text-neutral-400 leading-relaxed text-sm">
               SVSU administration reserves the right to suspend or terminate your gate pass access at any time for violating traffic rules on campus, unauthorized parking, or breach of these terms.
             </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold mb-3 text-accent">7. Acceptable Use</h2>
+            <p className="text-neutral-400 leading-relaxed text-sm">
+              Use the Platform only for legitimate campus vehicle access and related university services. Do not impersonate another person, submit false registration details, attempt to bypass approval or gate checks, interfere with the Platform, or access records that are not yours. Report suspected problems through the Report an Issue form.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold mb-3 text-accent">8. Availability and Verification</h2>
+            <p className="text-neutral-400 leading-relaxed text-sm">
+              Gate access remains subject to university approval, security checks, and campus rules. The Platform may be unavailable during maintenance or network interruptions. A displayed QR pass is not a guarantee of entry and may be checked against current university records.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold mb-3 text-accent">9. Changes and Contact</h2>
+            <p className="text-neutral-400 leading-relaxed text-sm">
+              These terms may be updated as campus procedures or the Platform change. Continued use after an update means you acknowledge the revised terms. For questions or access concerns, contact SVSU through its official university channels.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold mb-3 text-accent">10. Guard-Verified OTP, Password &amp; Rate-Limit Controls</h2>
+            <p className="text-neutral-400 leading-relaxed text-sm">
+              New student registration and password recovery require in-person verification through the campus Guard OTP Verification Desk. An authorized campus guard or administrator must inspect your submitted details, verification photos, and physical university ID card before unlocking your one-time 6-digit OTP. Passwords must be 12–64 characters and include uppercase, lowercase, numeric, and special characters. Resetting your password automatically signs out older active sessions, and repeated login, registration, OTP, or scan attempts are rate-limited to prevent abuse.
+            </p>
+          </section>
+
+          <section className="border-t border-border pt-6">
+            <h2 className="text-xl font-bold mb-3 text-accent">Related Documents</h2>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+              <Link href="/privacy" className="text-accent hover:underline">Privacy Policy</Link>
+              <Link href="/user-agreement" className="text-accent hover:underline">User Agreement</Link>
+              <Link href="/report-issue" className="text-accent hover:underline">Report an Issue</Link>
+            </div>
           </section>
         </div>
       </div>

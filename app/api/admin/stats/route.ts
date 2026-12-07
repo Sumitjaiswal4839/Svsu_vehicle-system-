@@ -1,19 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-import { JWT_SECRET } from '@/lib/jwt';
+import { verifyActiveSession } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('admin_token')?.value;
-
-    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    if (payload.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const session = await verifyActiveSession(request);
+    if (!session.isValid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (session.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const [totalEntries, activeVehicles, totalStudents, pendingGuards, auditStats, buildingStats] = await Promise.all([
 

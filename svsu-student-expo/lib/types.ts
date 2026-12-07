@@ -23,6 +23,8 @@ export interface StudentProfile {
   semester: string;
   faculty: string | null;
   rollNo: string;
+  email?: string | null;
+  emailVerified?: boolean;
   vehicleNo: string;
   license: string | null;
   rcPhoto: string;
@@ -43,6 +45,7 @@ export interface RegisterFormData {
   semester: string;
   faculty: string;
   rollNo: string;
+  email: string;
   password: string;
   vehicleNo: string;
   license: string;

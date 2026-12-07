@@ -8,13 +8,9 @@ import {
   RefreshCw, 
   ShieldCheck, 
   ShieldX,
-  LogOut,
   Clock, 
-  ArrowRight, 
   AlertTriangle, 
   Search,
-  CheckCircle2,
-  XCircle,
   Loader2,
   Download,
   Smartphone,
@@ -23,17 +19,31 @@ import {
   Power,
   FileText,
   UserPlus,
-  Settings
+  Settings,
+  Bug,
+  MessageSquare,
+  KeyRound
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { convertToCSV, downloadCSV } from '@/lib/export';
-import Logo from '@/components/Logo';
 import { DashboardAutoRefresh } from '@/components/DashboardPoller';
+
+type IssueReport = {
+  id: string;
+  title: string;
+  description: string;
+  contactEmail: string | null;
+  platform: string;
+  appVersion: string | null;
+  status: string;
+  createdAt: string;
+};
 
 export default function AdminDashboard() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'sessions' | 'apps' | 'system'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'students' | 'sessions' | 'apps' | 'issues' | 'feedback' | 'system'>('overview');
   const [guards, setGuards] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [sessions, setSessions] = useState<any[]>([]);
@@ -53,9 +63,23 @@ export default function AdminDashboard() {
   const [appFile, setAppFile] = useState<File | null>(null);
 
   const [feedbacks, setFeedbacks] = useState<any[]>([]);
+  const [issueReports, setIssueReports] = useState<IssueReport[]>([]);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [notifForm, setNotifForm] = useState({ title: '', message: '', type: 'INFO' });
   const [sendingNotif, setSendingNotif] = useState(false);
+
+  const fetchIssueReports = async () => {
+    try {
+      const res = await fetch('/api/issue-reports');
+      if (res.ok) {
+        setIssueReports(await res.json());
+      } else {
+        toast.error('Failed to load issue reports');
+      }
+    } catch {
+      toast.error('Failed to load issue reports');
+    }
+  };
 
   const handleAddGuard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,10 +111,12 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const init = async () => {
-      await Promise.all([fetchGuards(), fetchStats(), fetchBuildings()]);
+      await Promise.all([fetchGuards(), fetchStats(), fetchBuildings(), fetchIssueReports(), fetchFeedbacks()]);
       if (activeTab === 'students') await fetchManagementData('students');
       if (activeTab === 'sessions') await fetchManagementData('sessions');
       if (activeTab === 'apps') await fetchReleases();
+      if (activeTab === 'issues') await fetchIssueReports();
+      if (activeTab === 'feedback') await fetchFeedbacks();
       if (activeTab === 'system') {
         await fetchFeedbacks();
         await fetchMaintenance();
@@ -337,12 +363,19 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/otp-desk"
+            className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl hover:bg-amber-500/20 transition-all text-[10px] font-black uppercase tracking-widest"
+          >
+            <KeyRound className="w-4 h-4" />
+            OTP Desk
+          </Link>
           <button 
             onClick={handleExportLogs}
             disabled={exporting}
             aria-label="Download Security Audit Logs"
-            className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-xl hover:bg-neutral-800 transition-all text-[10px] font-black uppercase tracking-widest"
+            className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-xl hover:bg-foreground/5 transition-all text-[10px] font-black uppercase tracking-widest"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
             Export Logs
@@ -350,7 +383,7 @@ export default function AdminDashboard() {
           <button 
             onClick={handleLogout}
             aria-label="Logout from Admin Panel"
-            className="flex items-center gap-2 px-4 py-2 bg-red-600/10 border border-red-600/20 text-red-500 rounded-xl hover:bg-red-600/20 transition-all font-bold text-[10px] uppercase tracking-widest"
+            className="flex items-center gap-2 px-4 py-2 bg-red-600/10 border border-red-600/20 text-red-600 dark:text-red-400 rounded-xl hover:bg-red-600/20 transition-all font-bold text-[10px] uppercase tracking-widest"
           >
             Logout
           </button>
@@ -358,26 +391,37 @@ export default function AdminDashboard() {
         </header>
 
         {/* Tab Navigation */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
-          <div className="flex bg-card/60 p-1 rounded-2xl border border-white/5">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 mb-8">
+          <div className="flex flex-wrap items-center gap-1 bg-card/80 p-1.5 rounded-2xl border border-border">
             {[
               { id: 'overview', label: 'Overview', icon: ShieldCheck },
               { id: 'students', label: 'Students', icon: Users },
               { id: 'sessions', label: 'Sessions', icon: Globe },
               { id: 'apps', label: 'Apps', icon: Smartphone },
+              { id: 'issues', label: 'Issues', icon: Bug, count: issueReports.length },
+              { id: 'feedback', label: 'Feedback', icon: MessageSquare, count: feedbacks.length },
               { id: 'system', label: 'System', icon: Settings }
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                   activeTab === tab.id 
-                    ? 'bg-accent text-white shadow-lg shadow-accent/20' 
-                    : 'text-neutral-500 hover:text-neutral-300'
+                    ? 'bg-accent text-white shadow-md shadow-indigo-500/20' 
+                    : 'text-foreground/60 hover:text-foreground hover:bg-foreground/5'
                 }`}
               >
-                <tab.icon className="w-4 h-4" />
-                {tab.label}
+                <tab.icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${
+                      activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-accent/15 text-[color:var(--accent)]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -460,7 +504,7 @@ export default function AdminDashboard() {
                                  value={newGuard.username}
                                  onChange={(e) => setNewGuard({...newGuard, username: e.target.value})}
                                  placeholder="e.g. guard_officer_01"
-                                 className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all"
+                                 className="w-full bg-background text-foreground border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all placeholder:text-neutral-500"
                                />
                             </div>
                             <div className="space-y-2">
@@ -471,7 +515,7 @@ export default function AdminDashboard() {
                                  value={newGuard.password}
                                  onChange={(e) => setNewGuard({...newGuard, password: e.target.value})}
                                  placeholder="••••••••"
-                                 className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all"
+                                 className="w-full bg-background text-foreground border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all placeholder:text-neutral-500"
                                />
                             </div>
                             <div className="space-y-2">
@@ -479,7 +523,7 @@ export default function AdminDashboard() {
                                <select 
                                  value={newGuard.buildingId}
                                  onChange={(e) => setNewGuard({...newGuard, buildingId: e.target.value})}
-                                 className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all appearance-none"
+                                 className="w-full bg-background text-foreground border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none transition-all appearance-none"
                                >
                                   <option value="">No Initial Assignment</option>
                                   {buildings.map(b => (
@@ -625,7 +669,13 @@ export default function AdminDashboard() {
                       <td className="py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 bg-neutral-800 rounded-xl overflow-hidden border border-white/5 relative">
-                            <Image src={s.profilePhoto || '/placeholder-user.png'} alt={s.name} fill className="object-cover" />
+                            {s.profilePhoto ? (
+                              <Image src={s.profilePhoto} alt={s.name} fill className="object-cover" />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center text-sm font-bold text-neutral-300" aria-label={`${s.name} profile initials`}>
+                                {s.name.split(/\s+/).map((part: string) => part[0]).slice(0, 2).join('').toUpperCase()}
+                              </span>
+                            )}
                           </div>
                           <div>
                             <p className="font-bold text-sm">{s.name}</p>
@@ -716,7 +766,7 @@ export default function AdminDashboard() {
                     <select 
                       value={appForm.platform}
                       onChange={(e) => setAppForm({...appForm, platform: e.target.value})}
-                      className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none appearance-none"
+                      className="w-full bg-background text-foreground border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none appearance-none"
                     >
                       <option value="ANDROID">Android (APK)</option>
                       <option value="IOS">iOS (App Store/IPA)</option>
@@ -731,7 +781,7 @@ export default function AdminDashboard() {
                       placeholder="e.g. 1.0.4"
                       value={appForm.version}
                       onChange={(e) => setAppForm({...appForm, version: e.target.value})}
-                      className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none"
+                      className="w-full bg-background text-foreground placeholder:text-neutral-500 border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none"
                     />
                   </div>
 
@@ -743,7 +793,7 @@ export default function AdminDashboard() {
                         type="file" 
                         accept=".apk"
                         onChange={(e) => setAppFile(e.target.files?.[0] || null)}
-                        className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:uppercase file:bg-accent file:text-white"
+                        className="w-full bg-background text-foreground border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-black file:uppercase file:bg-accent file:text-white"
                       />
                     </div>
                   ) : (
@@ -755,7 +805,7 @@ export default function AdminDashboard() {
                         placeholder="https://apps.apple.com/..."
                         value={appForm.url}
                         onChange={(e) => setAppForm({...appForm, url: e.target.value})}
-                        className="w-full bg-black border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none"
+                        className="w-full bg-background text-foreground placeholder:text-neutral-500 border border-border rounded-2xl py-4 px-6 text-sm focus:border-accent outline-none"
                       />
                     </div>
                   )}
@@ -800,6 +850,96 @@ export default function AdminDashboard() {
           </motion.div>
         )}
 
+        {activeTab === 'issues' && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+            <div className="bg-card/80 border border-border rounded-[2.5rem] p-8 backdrop-blur-xl">
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold">Reported Issues</h2>
+                  <p className="mt-1 text-xs text-neutral-500">Latest 100 reports from the web PWA and mobile app.</p>
+                </div>
+                <button
+                  onClick={fetchIssueReports}
+                  className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-foreground/5"
+                >
+                  Refresh
+                </button>
+              </div>
+              {issueReports.length === 0 ? (
+                <p className="py-12 text-center text-sm italic text-neutral-500">No issue reports received.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  {issueReports.map((report) => (
+                    <article key={report.id} className="rounded-2xl border border-border bg-foreground/[0.03] p-5">
+                      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold">{report.title}</h3>
+                          <p className="mt-1 text-xs text-neutral-500">
+                            {report.platform}{report.appVersion ? ` · v${report.appVersion}` : ''}
+                          </p>
+                        </div>
+                        <span className="rounded-md bg-amber-500/10 px-2 py-1 text-[10px] font-black uppercase text-amber-500">
+                          {report.status}
+                        </span>
+                      </div>
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground/80">{report.description}</p>
+                      {report.contactEmail && (
+                        <p className="mt-3 text-xs text-foreground/60">Follow-up: {report.contactEmail}</p>
+                      )}
+                      <p className="mt-4 text-[10px] font-bold uppercase tracking-wider text-foreground/50">
+                        {new Date(report.createdAt).toLocaleString()}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'feedback' && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+            <div className="bg-card/85 border border-border rounded-[2.5rem] p-6 md:p-8 backdrop-blur-xl">
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold">User Feedback &amp; Ratings</h2>
+                  <p className="mt-1 text-xs text-foreground/60">Ratings and comments submitted from the web PWA and mobile app.</p>
+                </div>
+                <button
+                  onClick={fetchFeedbacks}
+                  className="rounded-xl border border-border px-4 py-2 text-xs font-bold hover:bg-foreground/5"
+                >
+                  Refresh
+                </button>
+              </div>
+              {feedbacks.length === 0 ? (
+                <p className="py-12 text-center text-sm italic text-foreground/50">No feedback received yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {feedbacks.map((fb, i) => (
+                    <div key={fb.id || i} className="p-5 bg-foreground/[0.03] border border-border rounded-2xl">
+                      <div className="flex justify-between items-start mb-3">
+                        <div>
+                          <p className="font-bold">{fb.name || 'Anonymous'}</p>
+                          <p className="text-xs text-foreground/60">{fb.rollNo || 'No Roll No'}</p>
+                        </div>
+                        <div className="flex text-amber-500">
+                          {Array(fb.rating).fill(0).map((_, idx) => <span key={idx}>★</span>)}
+                        </div>
+                      </div>
+                      <p className="text-sm text-foreground/80 mb-4">{fb.comment || 'No comment provided.'}</p>
+                      <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-foreground/55">
+                        <span>{new Date(fb.createdAt).toLocaleDateString()}</span>
+                        <span className="px-2 py-1 bg-foreground/[0.06] rounded-md">{fb.source}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+
         {activeTab === 'system' && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
             
@@ -839,17 +979,17 @@ export default function AdminDashboard() {
                   <input 
                     required type="text" placeholder="Notification Title" 
                     value={notifForm.title} onChange={e => setNotifForm({...notifForm, title: e.target.value})}
-                    className="w-full bg-black border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none"
+                    className="w-full bg-background text-foreground placeholder:text-neutral-500 border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none"
                   />
                   <textarea 
                     required placeholder="Message content..." rows={2}
                     value={notifForm.message} onChange={e => setNotifForm({...notifForm, message: e.target.value})}
-                    className="w-full bg-black border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none resize-none"
+                    className="w-full bg-background text-foreground placeholder:text-neutral-500 border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none resize-none"
                   />
                   <div className="flex gap-4">
                     <select 
                       value={notifForm.type} onChange={e => setNotifForm({...notifForm, type: e.target.value})}
-                      className="flex-1 bg-black border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none appearance-none"
+                      className="flex-1 bg-background text-foreground border border-border rounded-2xl py-3 px-5 text-sm focus:border-accent outline-none appearance-none"
                     >
                       <option value="INFO">Info</option>
                       <option value="WARNING">Warning</option>
@@ -885,7 +1025,7 @@ export default function AdminDashboard() {
                           {Array(fb.rating).fill(0).map((_, idx) => <span key={idx}>★</span>)}
                         </div>
                       </div>
-                      <p className="text-sm text-neutral-400 mb-4">{fb.comment || 'No comment provided.'}</p>
+                      <p className="text-sm text-foreground/80 mb-4">{fb.comment || 'No comment provided.'}</p>
                       <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-neutral-500">
                         <span>{new Date(fb.createdAt).toLocaleDateString()}</span>
                         <span className="px-2 py-1 bg-foreground/[0.05] rounded-md">{fb.source}</span>

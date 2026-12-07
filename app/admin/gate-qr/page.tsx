@@ -1,7 +1,7 @@
 'use client';
 
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, MapPin, Scan, ArrowLeft, Printer, AlertCircle } from 'lucide-react';
+import {   Scan, ArrowLeft, Printer, AlertCircle } from 'lucide-react';
 
 import Link from 'next/link';
 

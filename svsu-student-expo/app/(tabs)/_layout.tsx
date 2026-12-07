@@ -1,18 +1,56 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Tabs, useRouter } from 'expo-router';
 import { QrCode, History, User, Zap, ScanLine } from 'lucide-react-native';
 import { isTestModeEnabled } from '@/lib/testMode';
+import { getAccessToken, getSessionActive } from '@/lib/auth';
 import { theme } from '@/lib/theme';
 
 export default function TabsLayout() {
   const router = useRouter();
   const [inTestMode, setInTestMode] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAuthorized, setIsAuthorized] = useState(false);
 
   useEffect(() => {
-    isTestModeEnabled().then(setInTestMode);
-  }, []);
+    let active = true;
+    (async () => {
+      const testEnabled = await isTestModeEnabled();
+      if (!active) return;
+      setInTestMode(testEnabled);
+      if (testEnabled) {
+        setIsAuthorized(true);
+        setAuthChecked(true);
+        return;
+      }
+
+      const [sessionActive, token] = await Promise.all([
+        getSessionActive(),
+        getAccessToken(),
+      ]);
+      if (!active) return;
+
+      if (sessionActive && token) {
+        setIsAuthorized(true);
+      } else {
+        setIsAuthorized(false);
+        router.replace('/login');
+      }
+      setAuthChecked(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  if (!authChecked || !isAuthorized) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={theme.accent} />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>

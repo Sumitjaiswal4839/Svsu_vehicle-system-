@@ -1,23 +1,17 @@
 import { logger } from '@/lib/logger';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { jwtVerify } from 'jose';
-import { cookies } from 'next/headers';
-
-import { JWT_SECRET } from '@/lib/jwt';
-import { verifySecureQR } from '@/lib/qr';
+import { verifyActiveSession } from '@/lib/auth';
+import { QR_ALREADY_USED_ERROR, verifySecureQR } from '@/lib/qr';
+import { resolveProfilePhotoFields } from '@/lib/cloudinary';
 
 export async function GET(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('admin_token')?.value;
-    if (!token) {
-
+    const session = await verifyActiveSession(request);
+    if (!session.isValid) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    if (payload.role !== 'ADMIN') {
+    if (session.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Admin access required' }, { status: 403 });
     }
 
@@ -25,14 +19,22 @@ export async function GET(request: Request) {
     let id = searchParams.get('id');
     const rollNo = searchParams.get('rollNo');
     const qr = searchParams.get('qr');
+    let qrVehicleNo: string | null = null;
 
     if (qr) {
-      try {
-        const payload = verifySecureQR(decodeURIComponent(qr));
-        if (!payload.isValid || !payload.payload) { throw new Error('Invalid payload'); }
-        id = payload.payload.p; // from { p: profile.id, v: profile.vehicleNo }
-      } catch (e) {
-        return NextResponse.json({ error: 'Invalid or Forged QR Code' }, { status: 400 });
+      const verified = verifySecureQR(qr);
+      if (!verified.isValid) {
+        return NextResponse.json({ error: verified.error }, { status: 400 });
+      }
+      id = verified.payload.p;
+      qrVehicleNo = verified.payload.v;
+
+      const usedQr = await prisma.entryRecord.findUnique({
+        where: { qrNonce: verified.payload.jti },
+        select: { id: true },
+      });
+      if (usedQr) {
+        return NextResponse.json({ error: QR_ALREADY_USED_ERROR }, { status: 409 });
       }
     }
 
@@ -57,8 +59,13 @@ export async function GET(request: Request) {
     if (!profile) {
       return NextResponse.json({ error: 'Student not found' }, { status: 404 });
     }
+    if (qrVehicleNo && profile.vehicleNo !== qrVehicleNo) {
+      return NextResponse.json({ error: 'Invalid student gate pass.' }, { status: 400 });
+    }
 
-    return NextResponse.json(profile);
+    return NextResponse.json(await resolveProfilePhotoFields(profile), {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     logger.error('Verify API Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

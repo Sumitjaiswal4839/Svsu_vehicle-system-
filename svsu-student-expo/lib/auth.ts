@@ -76,6 +76,9 @@ export async function getOnboardingCompleted(): Promise<boolean> {
  * Marks onboarding complete, sets active session, and enables test mode.
  */
 export async function bypassAuthForTestMode() {
+  if (!__DEV__) {
+    throw new Error('Test mode authentication bypass is unavailable in production builds.');
+  }
   await setTestMode(true);
   await setOnboardingCompleted(true);
   await setSessionActive(true);

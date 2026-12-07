@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -10,28 +9,24 @@ import {
   Clock, 
   Users, 
   Search, 
-  Download, 
-  ArrowLeft,
+  Download,
   AlertTriangle,
-  ExternalLink,
   ChevronRight,
   LogOut,
-  MapPin,
   Calendar,
   QrCode,
-  Printer,
-  CheckCircle,
   X,
   User,
   ShieldCheck,
-  Smartphone
+  Smartphone,
+  KeyRound
 } from 'lucide-react';
+import Link from 'next/link';
 
 
 import QRGenerator from '@/components/QRGenerator';
 import QRScanner from '@/components/QRScanner';
 import VisitorForm from '@/components/VisitorForm';
-import Logo from '@/components/Logo';
 import { toast } from 'sonner';
 
 
@@ -152,19 +147,13 @@ export default function GuardDashboard() {
     toast.info('Verifying Student Identity...');
 
     try {
-      // Extract ID from URL if it's a URL
-      let url = `/api/admin/verify?id=${decodedText}`;
-      if (decodedText.includes('?p=')) {
-        url = `/api/admin/verify?id=${decodedText.split('?p=')[1]}`;
-      } else if (decodedText.startsWith('{') && decodedText.includes('signature')) {
-        url = `/api/admin/verify?qr=${encodeURIComponent(decodedText)}`;
-      }
+      const url = `/api/guard/verify?qr=${encodeURIComponent(decodedText)}`;
 
       const res = await fetch(url);
       const profile = await res.json();
 
       if (res.ok) {
-        setVerifyingProfile(profile);
+        setVerifyingProfile({ ...profile, scannedQrCode: decodedText });
       } else {
         toast.error(profile.error || 'Student not found');
       }
@@ -184,7 +173,8 @@ export default function GuardDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           profileId: verifyingProfile.id,
-          vehicleNo: verifyingProfile.vehicleNo 
+          vehicleNo: verifyingProfile.vehicleNo,
+          qrCodeString: verifyingProfile.scannedQrCode,
         })
       });
       
@@ -291,87 +281,104 @@ export default function GuardDashboard() {
       {/* Main Content Area */}
       <div className="max-w-7xl mx-auto space-y-8 pb-20">
         {/* Top Header */}
-        <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-          <div className="flex items-center justify-between w-full lg:w-auto">
-            <div className="flex items-center gap-4">
-              <div>
-                <h1 className="text-2xl font-black tracking-tight flex items-center gap-3">
-                  {data.guardBuildingName ? (
-                    <>
-                      <div className="w-8 h-8 bg-accent/10 rounded-lg flex items-center justify-center">
-                        <Shield className="w-4 h-4 text-[color:var(--accent)]" />
-                      </div>
-                      {data.guardBuildingName} Portal
-                    </>
-                  ) : (
-                    "Security Command"
-                  )}
+        <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-3 w-full xl:w-auto min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              {data.guardBuildingName && (
+                <div className="w-9 h-9 shrink-0 bg-accent/10 border border-accent/20 rounded-xl flex items-center justify-center">
+                  <Shield className="w-4 h-4 text-[color:var(--accent)]" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <h1 className="text-xl md:text-2xl font-black tracking-tight truncate">
+                  {data.guardBuildingName ? `${data.guardBuildingName} Portal` : 'Security Command'}
                 </h1>
-                <div className="flex items-center gap-2 text-foreground/50 text-[10px] font-bold uppercase tracking-widest mt-1">
-                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-                  Active Session: {data.guardName || 'Security Officer'}
+                <div className="flex items-center gap-2 text-foreground/55 text-[10px] font-bold uppercase tracking-widest mt-0.5">
+                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shrink-0" />
+                  <span className="truncate">Active Session: {data.guardName || 'Security Officer'}</span>
                 </div>
               </div>
             </div>
 
-            
-            {/* Mobile Logout */}
-            <button onClick={handleLogout} aria-label="Logout" className="p-3.5 bg-card/60 border border-border rounded-2xl lg:hidden">
-              <LogOut className="w-5 h-5 text-neutral-400" />
+            {/* Mobile/Tablet Logout */}
+            <button
+              onClick={handleLogout}
+              aria-label="Logout"
+              title="Logout"
+              className="h-10 w-10 shrink-0 flex items-center justify-center bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 rounded-xl hover:bg-red-500 hover:text-white transition-all lg:hidden"
+            >
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
 
+          {/* Action Bar — single horizontal row on lg+, premium stacked grid on mobile */}
+          <div className="flex flex-col lg:flex-row lg:flex-nowrap lg:items-center gap-2.5 w-full xl:w-auto">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+              <button
+                onClick={() => setIsScannerOpen(true)}
+                className="col-span-2 sm:col-span-1 h-10 px-4 bg-[color:var(--accent)] text-white rounded-xl font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 hover:opacity-95 shadow-md shadow-indigo-500/20 whitespace-nowrap transition-all"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>Scan QR</span>
+              </button>
 
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-            <button 
-              onClick={() => setIsScannerOpen(true)}
-              className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-accent text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:opacity-90 shadow-xl shadow-accent/20 transition-all"
-            >
-              <QrCode className="w-4 h-4" />
-              Scan QR
-            </button>
+              <button
+                onClick={() => setIsVisitorOpen(true)}
+                className="h-10 px-3.5 bg-card/90 border border-border text-foreground/80 rounded-xl font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 hover:border-[color:var(--accent)]/40 hover:text-[color:var(--accent)] shadow-sm whitespace-nowrap transition-all"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Visitor Entry</span>
+              </button>
 
-            <button 
-              onClick={() => setIsVisitorOpen(true)}
-              className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-card/60 border border-border text-neutral-400 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-neutral-800 hover:text-white transition-all"
-            >
-              <Users className="w-4 h-4" />
-              Visitor Entry
-            </button>
+              <Link
+                href="/otp-desk"
+                className="h-10 px-3.5 bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-xl font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 hover:bg-amber-500/20 shadow-sm whitespace-nowrap transition-all"
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>OTP Desk</span>
+              </Link>
+            </div>
 
-            <div className="flex items-center gap-2 w-full lg:w-auto">
-               <div className="relative flex-1 lg:w-64">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
-                <input 
+            <div className="flex items-center gap-2 w-full lg:w-auto min-w-0">
+              <div className="relative flex-1 lg:w-44 xl:w-52 min-w-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/45 pointer-events-none" />
+                <input
                   type="text"
-                  placeholder={data.guardBuildingName ? "Search Student / Name..." : "Search Vehicle / Name..."}
+                  placeholder={data.guardBuildingName ? 'Search Student...' : 'Search Vehicle...'}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full bg-foreground/5 border border-foreground/10 rounded-2xl pl-11 pr-4 py-3.5 focus:outline-none focus:ring-2 focus:ring-accent/40 transition-all backdrop-blur-md text-sm"
+                  className="w-full h-10 bg-card/90 border border-border rounded-xl pl-9 pr-3 focus:outline-none focus:ring-2 focus:ring-accent/30 transition-all text-xs font-medium shadow-sm"
                 />
               </div>
-              <div className="relative">
-                <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
-                <input 
+
+              <div className="relative shrink-0">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-foreground/45 pointer-events-none" />
+                <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="w-full bg-foreground/5 border border-foreground/10 rounded-2xl pl-11 pr-4 py-3.5 focus:outline-none focus:ring-2 focus:ring-accent/40 transition-all backdrop-blur-md text-sm uppercase font-bold text-[10px] text-foreground"
+                  className="h-10 w-[132px] sm:w-[140px] bg-card/90 border border-border rounded-xl pl-8 pr-2.5 focus:outline-none focus:ring-2 focus:ring-accent/30 transition-all text-[11px] font-bold text-foreground shadow-sm"
                 />
               </div>
-              <button 
+
+              <button
                 onClick={handleExportData}
-                className="p-3.5 bg-foreground/5 border border-foreground/10 rounded-2xl hover:bg-accent hover:text-white transition-all text-foreground/40"
+                className="h-10 w-10 shrink-0 flex items-center justify-center bg-card/90 border border-border rounded-xl hover:bg-[color:var(--accent)] hover:text-white hover:border-transparent transition-all text-foreground/65 shadow-sm"
                 aria-label="Export History"
                 title="Export History"
               >
-                <Download className="w-5 h-5" />
+                <Download className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={handleLogout}
+                aria-label="Logout"
+                title="Logout"
+                className="hidden lg:flex h-10 w-10 shrink-0 items-center justify-center bg-red-500/10 border border-red-500/20 rounded-xl hover:bg-red-500 hover:text-white text-red-600 dark:text-red-400 transition-all shadow-sm"
+              >
+                <LogOut className="w-4 h-4" />
               </button>
             </div>
-            
-            <button onClick={handleLogout} aria-label="Logout" className="p-3.5 bg-red-500/5 border border-red-500/10 rounded-2xl hover:bg-red-500 text-red-500 transition-all hidden lg:block" title="Logout">
-              <LogOut className="w-5 h-5" />
-            </button>
           </div>
         </header>
 

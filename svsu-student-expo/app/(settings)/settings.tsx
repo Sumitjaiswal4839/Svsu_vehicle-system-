@@ -11,6 +11,8 @@ import {
   HelpCircle,
   Edit3,
   MessageSquare,
+  Bug,
+  Mail,
   Zap,
   RefreshCcw,
   Navigation,
@@ -24,6 +26,7 @@ import {
   toggleCampusPresence,
   resetMockData,
   getMockStudentProfile,
+  TEST_MODE_AVAILABLE,
 } from '@/lib/testMode';
 import { theme } from '@/lib/theme';
 
@@ -33,10 +36,22 @@ export default function SettingsScreen() {
   const [isInsideCampus, setIsInsideCampus] = useState(true);
 
   useEffect(() => {
-    isTestModeEnabled().then(setTestModeState);
-    getMockStudentProfile().then((p) => {
-      setIsInsideCampus(p.entries?.some((e) => !e.exitTime) ?? false);
-    });
+    let active = true;
+    const initializeTestMode = async () => {
+      const available = await isTestModeEnabled();
+      if (!active) return;
+      setTestModeState(available);
+      if (!available) return;
+
+      const profile = await getMockStudentProfile();
+      if (active) {
+        setIsInsideCampus(profile.entries?.some((entry) => !entry.exitTime) ?? false);
+      }
+    };
+    void initializeTestMode();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleToggleTestMode = async (value: boolean) => {
@@ -106,7 +121,7 @@ export default function SettingsScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
       
       {/* Developer / Test Mode Control Section */}
-      <View style={styles.section}>
+      {__DEV__ && TEST_MODE_AVAILABLE && <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>Developer & Test Mode</Text>
           <View style={[styles.statusBadge, { backgroundColor: testMode ? '#eab308' : '#71717a' }]}>
@@ -157,7 +172,7 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </>
         )}
-      </View>
+      </View>}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Account & Preferences</Text>
@@ -172,9 +187,19 @@ export default function SettingsScreen() {
           onPress={() => router.push('/register?edit=true')} 
         />
         <SettingRow 
+          icon={<Bug size={18} color={theme.textMuted} />}
+          label="Report an Issue"
+          onPress={() => router.push('/(settings)/issue-report')}
+        />
+        <SettingRow
           icon={<MessageSquare size={18} color={theme.textMuted} />} 
           label="Send Feedback" 
           onPress={() => router.push('/(settings)/feedback')} 
+        />
+        <SettingRow
+          icon={<Mail size={18} color={theme.textMuted} />}
+          label="Contact Us"
+          onPress={() => router.push('/(settings)/contact')}
         />
       </View>
 
@@ -191,6 +216,11 @@ export default function SettingsScreen() {
           onPress={() => router.push('/(settings)/privacy')} 
         />
         <SettingRow 
+          icon={<FileText size={18} color={theme.textMuted} />}
+          label="User Agreement"
+          onPress={() => router.push('/(settings)/user-agreement')}
+        />
+        <SettingRow
           icon={<HelpCircle size={18} color={theme.textMuted} />} 
           label="FAQ" 
           onPress={() => router.push('/(settings)/faq')} 
@@ -212,7 +242,7 @@ export default function SettingsScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>SVSU Campus Center</Text>
-        <Text style={styles.versionText}>Version {appVersion}</Text>
+        <Text style={styles.versionText}>Mobile app version {appVersion}</Text>
       </View>
 
 

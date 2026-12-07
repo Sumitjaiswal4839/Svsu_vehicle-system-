@@ -3,16 +3,12 @@
 import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { 
   LogOut, 
-  Car, 
-  User, 
-  CheckCircle2, 
   ArrowLeft, 
   Loader2,
-  Scan,
-  AlertCircle
+  Scan
 } from 'lucide-react';
 import { toast } from 'sonner';
 

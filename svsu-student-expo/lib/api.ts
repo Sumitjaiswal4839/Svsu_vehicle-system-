@@ -53,8 +53,26 @@ async function handleMockRequest<T = any>(
     return { success: true, message: 'Test Mode Login', token: 'test-token' } as unknown as T;
   }
 
+  if (cleanPath === '/api/auth/student/email-otp/send') {
+    return { message: 'Test Mode: verification code sent.' } as unknown as T;
+  }
+
+  if (cleanPath === '/api/auth/student/email-otp/verify') {
+    return { verified: true, message: 'Email verified in Test Mode.' } as unknown as T;
+  }
+
+  if (cleanPath === '/api/auth/student/guard-otp/request') {
+    return {
+      message: 'Test Mode: Guard OTP request submitted. Use 123456 to verify.',
+    } as unknown as T;
+  }
+
+  if (cleanPath === '/api/auth/student/guard-otp/verify') {
+    return { verified: true, message: 'Test Mode: Guard verification confirmed.' } as unknown as T;
+  }
+
   if (cleanPath === '/api/auth/student/reset-password') {
-    return { success: true, name: 'Aarav Sharma' } as unknown as T;
+    return { message: 'Password reset successfully. Please log in with your new password.' } as unknown as T;
   }
 
   if (cleanPath === '/api/entry') {
@@ -97,6 +115,14 @@ async function handleMockRequest<T = any>(
     return { success: true, message: 'Feedback received (Test Mode)' } as unknown as T;
   }
 
+  if (cleanPath === '/api/issue-reports') {
+    return {
+      success: true,
+      testMode: true,
+      message: 'Test Mode is enabled; this report was not sent to the SVSU server.',
+    } as unknown as T;
+  }
+
   if (cleanPath === '/api/auth/logout') {
     return { success: true } as unknown as T;
   }
@@ -113,8 +139,7 @@ async function request<T = any>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const inTestMode = await isTestModeEnabled();
-  if (inTestMode) {
+  if (__DEV__ && await isTestModeEnabled()) {
     // Return simulated response with a slight realistic delay (80ms)
     await new Promise((r) => setTimeout(r, 80));
     return handleMockRequest<T>(path, options);
@@ -124,7 +149,6 @@ async function request<T = any>(
     const token = await getAccessToken();
     const res = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
-      credentials: 'include', // Needed for web browsers to send the cookie
       headers: {
         'Content-Type': 'application/json',
         'X-Mobile-Client': 'true',
@@ -141,9 +165,17 @@ async function request<T = any>(
     }
 
     if (!res.ok) {
+      const serverMessage = data && (data.error || data.message);
+      const fallbackMessage =
+        res.status === 429
+          ? 'Too many requests. Please wait a few minutes and try again.'
+          : !__DEV__ && res.status >= 500
+          ? 'Server error. Please try again shortly.'
+          : `Request failed with status ${res.status}`;
       const message =
-        (data && (data.error || data.message)) ||
-        `Request failed with status ${res.status}`;
+        !__DEV__ && res.status >= 500
+          ? 'Server error. Please try again shortly.'
+          : serverMessage || fallbackMessage;
       throw new ApiError(message, res.status);
     }
 
@@ -151,11 +183,14 @@ async function request<T = any>(
   } catch (err) {
     if (err instanceof ApiError) throw err;
     // Network error or backend offline
-    const errMsg = (err as Error)?.message || 'Network request failed';
-    throw new ApiError(
-      `${errMsg}. Is backend running on ${API_BASE_URL}? Tip: Enable Test Mode to preview without backend.`,
-      0
-    );
+    if (__DEV__) {
+      const errMsg = (err as Error)?.message || 'Network request failed';
+      throw new ApiError(
+        `${errMsg}. Is backend running on ${API_BASE_URL}? Tip: Enable Test Mode to preview without backend.`,
+        0
+      );
+    }
+    throw new ApiError('Unable to reach the server. Check your internet connection and try again.', 0);
   }
 }
 

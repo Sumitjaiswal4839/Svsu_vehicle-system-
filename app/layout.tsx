@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 import { ThemeProvider } from "@/components/ThemeProvider";
-import ThemeToggle from "@/components/ThemeToggle";
 import { Toaster } from "sonner";
 import Navbar from "@/components/Navbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -13,6 +12,14 @@ import { SessionRefresher } from "@/components/SessionRefresher";
 export const metadata: Metadata = {
   title: "SVSU Campus Control Center | Entry-Exit System",
   description: "Entry and exit management system for SVSU campus | Security management system for SVSU campus | ",
+  manifest: "/manifest.json?v=2",
+  icons: {
+    icon: [
+      { url: "/favicon.svg?v=2", type: "image/svg+xml" },
+      { url: "/favicon-32.png?v=2", sizes: "32x32", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png?v=2",
+  },
 };
 
 export default function RootLayout({
@@ -23,10 +30,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/favicon.png" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta name="theme-color" content="#0D1117" />
+        <meta name="theme-color" content="#4F46E5" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>

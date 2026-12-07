@@ -6,7 +6,6 @@ import { theme } from '@/lib/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
 import Toast from 'react-native-toast-message';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function FeedbackScreen() {
   const router = useRouter();
@@ -22,17 +21,9 @@ export default function FeedbackScreen() {
 
     setSubmitting(true);
     try {
-      const userStr = await AsyncStorage.getItem('user');
-      let rollNo = '';
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        rollNo = user.rollNo || '';
-      }
-
       await api.post('/api/feedback', {
         rating,
         comment,
-        rollNo,
         source: 'APP'
       });
 

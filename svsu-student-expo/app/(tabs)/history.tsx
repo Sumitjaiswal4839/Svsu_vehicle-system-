@@ -19,11 +19,8 @@ import {
   Trophy,
   Navigation,
   Car,
-  MapPin,
-  CheckCircle2,
   DoorOpen,
   Calendar,
-  Layers,
 } from 'lucide-react-native';
 import { BUILDING_MAP } from '@/lib/buildingLogic';
 import { theme } from '@/lib/theme';

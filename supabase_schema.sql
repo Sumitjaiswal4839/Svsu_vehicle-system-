@@ -9,6 +9,8 @@ CREATE TABLE "UserVehicleProfile" (
     "semester" TEXT NOT NULL,
     "faculty" TEXT,
     "rollNo" TEXT NOT NULL,
+    "email" TEXT,
+    "emailVerifiedAt" TIMESTAMP(3),
     "password" TEXT NOT NULL,
     "vehicleNo" TEXT NOT NULL,
     "license" TEXT,
@@ -25,6 +27,22 @@ CREATE TABLE "UserVehicleProfile" (
 );
 
 -- CreateTable
+CREATE TABLE "StudentEmailOtp" (
+    "id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "rollNo" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "verifiedAt" TIMESTAMP(3),
+    "consumedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "StudentEmailOtp_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "EntryRecord" (
     "id" TEXT NOT NULL,
     "fullName" TEXT DEFAULT '',
@@ -35,6 +53,7 @@ CREATE TABLE "EntryRecord" (
     "vehicleNo" TEXT,
     "photoUrl" TEXT,
     "profileId" TEXT,
+    "qrNonce" TEXT,
     "visitorName" TEXT,
     "visitorPurpose" TEXT,
     "visitorContact" TEXT,
@@ -155,6 +174,20 @@ CREATE TABLE "Feedback" (
 );
 
 -- CreateTable
+CREATE TABLE "IssueReport" (
+    "id" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "contactEmail" TEXT,
+    "platform" TEXT NOT NULL,
+    "appVersion" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'OPEN',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "IssueReport_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "SystemNotification" (
     "id" TEXT NOT NULL,
     "title" TEXT NOT NULL,
@@ -180,13 +213,28 @@ CREATE TABLE "SystemSetting" (
 CREATE UNIQUE INDEX "UserVehicleProfile_rollNo_key" ON "UserVehicleProfile"("rollNo");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "UserVehicleProfile_email_key" ON "UserVehicleProfile"("email");
+
+-- CreateIndex
 CREATE INDEX "UserVehicleProfile_rollNo_idx" ON "UserVehicleProfile"("rollNo");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "StudentEmailOtp_email_key" ON "StudentEmailOtp"("email");
+
+-- CreateIndex
+CREATE INDEX "StudentEmailOtp_rollNo_idx" ON "StudentEmailOtp"("rollNo");
+
+-- CreateIndex
+CREATE INDEX "StudentEmailOtp_expiresAt_idx" ON "StudentEmailOtp"("expiresAt");
 
 -- CreateIndex
 CREATE INDEX "UserVehicleProfile_vehicleNo_idx" ON "UserVehicleProfile"("vehicleNo");
 
 -- CreateIndex
 CREATE INDEX "EntryRecord_profileId_idx" ON "EntryRecord"("profileId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "EntryRecord_qrNonce_key" ON "EntryRecord"("qrNonce");
 
 -- CreateIndex
 CREATE INDEX "EntryRecord_isTemporary_idx" ON "EntryRecord"("isTemporary");
@@ -243,6 +291,12 @@ CREATE INDEX "Feedback_rating_idx" ON "Feedback"("rating");
 CREATE INDEX "Feedback_createdAt_idx" ON "Feedback"("createdAt");
 
 -- CreateIndex
+CREATE INDEX "IssueReport_createdAt_idx" ON "IssueReport"("createdAt");
+
+-- CreateIndex
+CREATE INDEX "IssueReport_status_createdAt_idx" ON "IssueReport"("status", "createdAt");
+
+-- CreateIndex
 CREATE INDEX "SystemNotification_isActive_createdAt_idx" ON "SystemNotification"("isActive", "createdAt");
 
 -- CreateIndex
@@ -272,3 +326,87 @@ ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId"
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- Apply once to an existing PostgreSQL database before deploying issue reports.
+CREATE TABLE IF NOT EXISTS "IssueReport" (
+    "id" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "contactEmail" TEXT,
+    "platform" TEXT NOT NULL,
+    "appVersion" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'OPEN',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "IssueReport_pkey" PRIMARY KEY ("id")
+);
+
+CREATE INDEX IF NOT EXISTS "IssueReport_createdAt_idx" ON "IssueReport"("createdAt");
+CREATE INDEX IF NOT EXISTS "IssueReport_status_createdAt_idx" ON "IssueReport"("status", "createdAt");
+
+-- Student Email OTP migration (idempotent for existing PostgreSQL databases)
+ALTER TABLE "UserVehicleProfile"
+  ADD COLUMN IF NOT EXISTS "email" TEXT,
+  ADD COLUMN IF NOT EXISTS "emailVerifiedAt" TIMESTAMP(3);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "UserVehicleProfile_email_key"
+  ON "UserVehicleProfile" ("email");
+
+CREATE TABLE IF NOT EXISTS "StudentEmailOtp" (
+  "id" TEXT NOT NULL,
+  "email" TEXT NOT NULL,
+  "rollNo" TEXT NOT NULL,
+  "codeHash" TEXT NOT NULL,
+  "attempts" INTEGER NOT NULL DEFAULT 0,
+  "expiresAt" TIMESTAMP(3) NOT NULL,
+  "verifiedAt" TIMESTAMP(3),
+  "consumedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "StudentEmailOtp_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "StudentEmailOtp_email_key"
+  ON "StudentEmailOtp" ("email");
+CREATE INDEX IF NOT EXISTS "StudentEmailOtp_rollNo_idx"
+  ON "StudentEmailOtp" ("rollNo");
+CREATE INDEX IF NOT EXISTS "StudentEmailOtp_expiresAt_idx"
+  ON "StudentEmailOtp" ("expiresAt");
+
+
+-- Guard-Verified OTP Desk migration (idempotent for existing PostgreSQL databases)
+CREATE TABLE IF NOT EXISTS "GuardOtpRequest" (
+  "id" TEXT NOT NULL,
+  "rollNo" TEXT NOT NULL,
+  "purpose" TEXT NOT NULL,
+  "email" TEXT,
+  "studentName" TEXT NOT NULL,
+  "vehicleNo" TEXT NOT NULL,
+  "faculty" TEXT,
+  "course" TEXT,
+  "semester" TEXT,
+  "selfiePhoto" TEXT,
+  "idCardFront" TEXT,
+  "profileId" TEXT,
+  "codeHash" TEXT NOT NULL,
+  "encryptedCode" TEXT NOT NULL,
+  "attempts" INTEGER NOT NULL DEFAULT 0,
+  "status" TEXT NOT NULL DEFAULT 'PENDING',
+  "approvedByUserId" TEXT,
+  "approvedAt" TIMESTAMP(3),
+  "verifiedAt" TIMESTAMP(3),
+  "consumedAt" TIMESTAMP(3),
+  "expiresAt" TIMESTAMP(3) NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "GuardOtpRequest_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "GuardOtpRequest_profileId_fkey"
+    FOREIGN KEY ("profileId") REFERENCES "UserVehicleProfile"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT "GuardOtpRequest_approvedByUserId_fkey"
+    FOREIGN KEY ("approvedByUserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "GuardOtpRequest_rollNo_purpose_key"
+  ON "GuardOtpRequest" ("rollNo", "purpose");
+CREATE INDEX IF NOT EXISTS "GuardOtpRequest_status_expiresAt_idx"
+  ON "GuardOtpRequest" ("status", "expiresAt");
+CREATE INDEX IF NOT EXISTS "GuardOtpRequest_profileId_idx"
+  ON "GuardOtpRequest" ("profileId");

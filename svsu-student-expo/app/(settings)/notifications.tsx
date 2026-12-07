@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -18,7 +17,6 @@ import {
   CheckCircle2,
   ShieldCheck,
   Send,
-  Sparkles,
 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
